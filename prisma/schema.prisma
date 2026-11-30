@@ -99,6 +99,31 @@ enum AssetType {
   launch_plan
   /// M16: regulatory change brief (regulatory_impact run)
   regulatory_change_brief
+  /// M13c: ongoing product communication (campaign_asset run, enablement_asset.v1)
+  product_newsletter
+  roadmap_update
+  onboarding_guide
+  messaging_update
+  /// M14b: market & competitive insight brief (market_insight run)
+  market_insight_brief
+}
+
+/// M14b: what a market signal is about.
+enum MarketSignalKind {
+  competitor_release
+  competitor_messaging
+  competitor_pricing
+  customer_feedback
+  sales_feedback
+  market_trend
+  analyst_report
+}
+
+/// M14b: a signal from the watcher is only a proposal until a person confirms it.
+enum MarketSignalStatus {
+  proposed
+  confirmed
+  dismissed
 }
 
 enum KpiUnit {
@@ -287,6 +312,8 @@ model Tenant {
   installedBaseImports   InstalledBaseImport[]
   serviceHandovers       ServiceHandover[]
   costComparisons        CostComparison[]
+  marketSignals          MarketSignal[]
+  competitorWatches      CompetitorWatch[]
 }
 
 model User {
@@ -392,6 +419,7 @@ model Source {
   competitorEvidence CompetitorEvidence[]
   winLossInterviews  WinLossInterview[]
   regulatoryWatches  RegulatoryWatch[]
+  marketSignals      MarketSignal[]
 
   @@unique([id, tenantId])
   @@index([tenantId, status])
@@ -534,6 +562,8 @@ model Competitor {
   tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   evidence          CompetitorEvidence[]
   winLossInterviews WinLossInterview[]
+  marketSignals     MarketSignal[]
+  watches           CompetitorWatch[]
 
   @@unique([id, tenantId])
   @@index([tenantId])
@@ -1104,4 +1134,64 @@ model CostComparison {
 
   @@unique([id, tenantId])
   @@index([tenantId, productId])
+}
+
+/// M14b: one observed market or competitor signal. Its verbatim excerpt lives in
+/// `source` (gate G4 checks insights against it). The impact on battlecards and
+/// other assets is computed when the signal is confirmed.
+model MarketSignal {
+  id            String             @id @default(cuid())
+  tenantId      String
+  kind          MarketSignalKind
+  status        MarketSignalStatus @default(confirmed)
+  /// The competitor the signal is about (same tenant), if any.
+  competitorId  String?
+  title         String
+  summary       String
+  observedOn    DateTime           @db.Date
+  sourceId      String
+  /// M16b: set when the watcher proposed the signal.
+  watchId       String?
+  /// Computed on confirmation: affected assets and competitor evidence to re-check.
+  impact        Json?
+  recordedById  String?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  competitor Competitor?      @relation(fields: [competitorId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  source     Source           @relation(fields: [sourceId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  watch      CompetitorWatch? @relation(fields: [watchId, tenantId], references: [id, tenantId], onDelete: Restrict)
+
+  @@unique([id, tenantId])
+  @@index([tenantId, status, observedOn])
+  @@index([tenantId, competitorId])
+}
+
+/// M16b: an allow-listed competitor page the watcher checks on a schedule. The
+/// host must be the competitor's own website; a change becomes a PROPOSED signal.
+model CompetitorWatch {
+  id            String    @id @default(cuid())
+  tenantId      String
+  competitorId  String
+  url           String
+  label         String
+  active        Boolean   @default(true)
+  lastHash      String?
+  lastText      String?
+  lastCheckedAt DateTime?
+  lastChangedAt DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  competitor Competitor     @relation(fields: [competitorId, tenantId], references: [id, tenantId], onDelete: Cascade)
+  signals    MarketSignal[]
+
+  @@unique([id, tenantId])
+  @@unique([tenantId, url])
+  @@index([tenantId, active])
 }

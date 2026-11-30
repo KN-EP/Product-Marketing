@@ -36,7 +36,8 @@ export const ASSET_TYPE_LABEL: Record<string, string> = {
   win_loss_synthesis: "Win/loss synthesis",
   launch_plan: "Launch plan",
   regulatory_change_brief: "Regulatory change brief",
-  // M13a + M13b
+  market_insight_brief: "Market & competitive insight brief",
+  // M13a–M13c
   ...Object.fromEntries(ENABLEMENT_TYPES.map((t) => [t, ENABLEMENT_CATALOG[t].label])),
 };
 
@@ -59,6 +60,7 @@ export const RUN_KIND_LABEL: Record<string, string> = {
   win_loss_synthesis: "Win/loss synthesis",
   launch_planning: "Launch plan",
   regulatory_impact: "Regulatory change brief",
+  market_insight: "Market & competitive insight brief",
 };
 
 /** Calendar date (UTC) for date-only fields such as campaign start/end. */

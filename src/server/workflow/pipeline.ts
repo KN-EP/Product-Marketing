@@ -16,6 +16,7 @@ import {
   runWinLossAgent,
   runLaunchAgent,
   runRegulatoryChangeAgent,
+  runMarketAgent,
   type AgentInput,
   type AgentResult,
 } from "../agents";
@@ -34,13 +35,14 @@ import {
   AGENT_RESEARCH_PROMPT,
   AGENT_LAUNCH_PROMPT,
   AGENT_REGULATORY_CHANGE_PROMPT,
+  AGENT_MARKET_PROMPT,
   AGENT_STRATEGY_PROMPT,
   AGENT_USE_CASE_PROMPT,
   renderPrompt,
   type PromptTemplate,
 } from "../prompts";
 import type { CostBudget } from "./limits";
-import type { EnablementType } from "../../domain/schemas/enablement";
+import type { AdaptedFrom, EnablementType } from "../../domain/schemas/enablement";
 
 /** Mutable progress so a failed run still records what it spent. */
 export interface PipelineProgress {
@@ -193,9 +195,25 @@ export const runStrategyPipeline = singleStep(AGENT_STRATEGY_PROMPT, runStrategy
 /** release_communication (M12): release agent for one release. */
 export const runReleasePipeline = singleStep(AGENT_RELEASE_PROMPT, runReleaseAgent);
 
-/** campaign_asset (M13a + M13b): enablement agent for one deliverable type of a campaign. */
-export function runEnablementPipeline(type: EnablementType) {
-  return singleStep(AGENT_ENABLEMENT_PROMPT, (input, provider) => runEnablementAgent(input, provider, type));
+/**
+ * campaign_asset (M13a–M13d): enablement agent for one deliverable type of a campaign.
+ * For an adaptation (M13d) the server then writes `adaptedFrom` from the approved
+ * source version, so the provenance gate G18 never trusts the model.
+ */
+export function runEnablementPipeline(type: EnablementType, adaptedFrom?: AdaptedFrom) {
+  if (!adaptedFrom) return singleStep(AGENT_ENABLEMENT_PROMPT, (input, provider) => runEnablementAgent(input, provider, type));
+  return async (
+    base: AgentInput,
+    provider: LlmProvider,
+    budget: CostBudget,
+    progress: PipelineProgress = newProgress(),
+    onStep?: () => Promise<unknown>,
+  ): Promise<PipelineProgress> => {
+    const step = stepper(budget, progress, onStep);
+    const r = await step(AGENT_ENABLEMENT_PROMPT, base, () => runEnablementAgent(base, provider, type));
+    (r as AgentResult<unknown>).output = { ...(r.output as object), adaptedFrom };
+    return progress;
+  };
 }
 
 /**
@@ -237,3 +255,21 @@ export async function runLaunchPipeline(
 
 /** regulatory_impact (M16): change agent for one recorded regulatory change. */
 export const runRegulatoryChangePipeline = singleStep(AGENT_REGULATORY_CHANGE_PROMPT, runRegulatoryChangeAgent);
+
+/**
+ * market_insight (M14b): the market insight agent writes the draft; the server
+ * adds `asOf`, the snapshot of the confirmed signals and the computed impact,
+ * so gate G20 checks every reference against records, never against the model.
+ */
+export async function runMarketInsightPipeline(
+  base: AgentInput & { marketSignals: NonNullable<AgentInput["marketSignals"]> },
+  provider: LlmProvider,
+  budget: CostBudget,
+  progress: PipelineProgress = newProgress(),
+  onStep?: () => Promise<unknown>,
+): Promise<PipelineProgress> {
+  const step = stepper(budget, progress, onStep);
+  const r = await step(AGENT_MARKET_PROMPT, base, () => runMarketAgent(base, provider));
+  (r as AgentResult<unknown>).output = { ...(r.output as object), asOf: base.marketSignals.asOf, signals: base.marketSignals.signals, impact: base.marketSignals.impact };
+  return progress;
+}

@@ -21,6 +21,10 @@ export interface PromptInput {
   campaignPlan?: unknown;
   /** M11: server-computed KPI results for agent G. */
   kpiResults?: { asOf: string; results: unknown[] };
+  /** M13d: the APPROVED deliverable to adapt (repurpose or localise), with glossary terms to keep. */
+  adaptationSource?: { type: string; language: string; content: unknown; glossary: string[] };
+  /** M14b: confirmed market signals and the computed impact (market insight agent). */
+  marketSignals?: { asOf: string; signals: unknown[]; impact: unknown };
   /** M12: the latest APPROVED use case map for the product (strategy agent context). */
   useCaseMap?: unknown;
   /** M12: the APPROVED GTM strategy brief of the campaign (context for agents D–F). */

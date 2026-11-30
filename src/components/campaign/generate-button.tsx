@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button";
 type RunStart =
   | { kind: "campaign_gtm" | "campaign_performance" | "campaign_strategy"; campaignId: string }
   | { kind: "release_communication"; releaseId: string }
-  | { kind: "campaign_asset"; campaignId: string; deliverableType: string }
+  | { kind: "campaign_asset"; campaignId: string; deliverableType: string; sourceAssetId?: string; language?: "de" | "en" }
   | { kind: "use_case_definition"; productId: string; market: string }
   | { kind: "win_loss_synthesis"; productId: string }
   | { kind: "launch_planning"; launchId: string }
-  | { kind: "regulatory_impact"; changeId: string };
+  | { kind: "regulatory_impact"; changeId: string }
+  | { kind: "market_insight"; competitorId?: string; periodDays?: number };
 
 /** Starts a record-scoped run (same validation, idempotency and limits as every run) and opens it. */
 export function StartRunButton({

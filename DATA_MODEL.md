@@ -26,6 +26,8 @@ record at database level.
 | LaunchDecision | Human go / no-go for one phase (M15) | launch, phase, decision (go / no_go), comment, `readiness` (snapshot of the phase's computed checks), decided by; insert-only |
 | RegulatoryWatch | Watched regulatory item (M16) | name, jurisdiction, topic, `sourceId` (current wording), optional regulatory trigger, `currentDeadline`; composite FKs |
 | RegulatoryChange | Recorded change = alert (M16) | watch, kind (deadline_shift / scope_change / new_guidance / repeal / other), summary, previous/new deadline, previous/new content hash, `impact` (stale claim ids, affected assets with reasons), recorded by, `resolvedAt` / by / note |
+| MarketSignal | Market or competitor signal (M14b) | kind (competitor_release / competitor_messaging / competitor_pricing / customer_feedback / sales_feedback / market_trend / analyst_report), status (proposed / confirmed / dismissed), optional competitor, title, summary, `observedOn`, `sourceId` → the source holding the verbatim excerpt (public page or internal, pseudonymised feedback), optional `watchId`, `impact` (computed on confirmation: affected assets with reasons, approved competitor evidence to re-check), recorded / decided by; composite FKs |
+| CompetitorWatch | Allow-listed competitor page (M16b) | competitor, `url` (https, on the competitor's own website; unique per tenant), label, active, last hash / text / check / change / error |
 | Release | Planned release or update (M12) | product, name, version, type (major_release / feature_update / maintenance_update / security_update / deprecation), optional `plannedOn` (date), summary, `changes[]`, `audiences[]` (existing_customers, prospects, partners_resellers, internal_sales, internal_support), communication and sales channels; composite FK to Product |
 | Kpi | KPI of a campaign (M11) | from the approved plan (`sourceVersionId`, `position`); human `target`, `baseline`, `unit`, `direction`, `aggregation`; unique per campaign and name; cascades with the campaign |
 | KpiMeasurement | One value per KPI and period start | `@@unique([kpiId, periodStart])` → a re-import replaces; `importId` (composite FK) |
@@ -47,7 +49,11 @@ deliverables — product assets (`product_page`, `solution_brief`, `whitepaper_o
 `one_pager`, `discovery_guide`, `persona_playbook`, `roi_argument`, `sales_training`), since M14
 `win_loss_synthesis` (stored with the server-computed `stats` and `asOf`), since M15 `launch_plan`
 (stored with the server-computed `readiness`, linked via `Asset.launchId`), since M16
-`regulatory_change_brief`. All seventeen
+`regulatory_change_brief`, since M13c four ongoing-communication deliverables (`product_newsletter`,
+`roadmap_update`, `onboarding_guide`, `messaging_update`; enablement_asset.v1 with `planned` blocks),
+and since M14b `market_insight_brief` (stored with the server-written `signals`, `impact` and `asOf`).
+Adapted deliverables (M13d) carry the server-written `adaptedFrom` (source asset and version,
+source and target language, the claim and competitor evidence ids of the source). All twenty-one
 share `enablement_asset.v1` (sections of blocks, each block a Statement; named assumptions; an
 optional customer reference for case studies) and are linked to their campaign. Schemas:
 `src/domain/schemas/agents.ts`, `campaign.ts`, `performance.ts`, `strategy.ts`, `release.ts`,
@@ -66,4 +72,8 @@ keys back into schema order (`src/domain/schemas/display-order.ts`).
 `win_loss_synthesis`), `20261109130000_launch` (`LaunchTier`, `LaunchPhase`, `GoDecision`, `Launch`,
 `LaunchDecision`, `Asset.launchId`, `WorkflowRun.launchId`, asset type `launch_plan`),
 `20261109140000_regulatory_radar` (`RegulatoryChangeKind`, `RegulatoryWatch`, `RegulatoryChange`,
-asset type `regulatory_change_brief`).
+asset type `regulatory_change_brief`), `20261130120000_ongoing_comms` (four `AssetType` values),
+`20261130130000_market_loop` (`MarketSignalKind`, `MarketSignalStatus`, `MarketSignal`,
+`CompetitorWatch`, asset type `market_insight_brief`). The last two were written by hand and applied
+with psql in the build sandbox: run `prisma migrate dev --create-only` once locally — it must come
+out empty — before `prisma migrate deploy`.

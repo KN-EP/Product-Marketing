@@ -14,11 +14,15 @@ End-to-end flow per PRODUCT_SPEC, simulated + live mode, review/approval, export
   leadership, regulatory explainer, case study, ad copy, webinar outline, video script, industry narrative
 - ✅ M13b sales toolkit & training: pitch / first-meeting deck outline, demo story, one-pager,
   discovery guide, persona playbook, ROI argument, product training for sales
-- M13c ongoing product communication (newsletter, roadmap update, onboarding guide & walkthrough,
-  messaging update to all teams)
-- M13d repurposing and localisation (DE/EN, glossary)
+- ✅ M13c ongoing product communication (newsletter, roadmap update, onboarding guide & walkthrough,
+  messaging update to all teams); planned items flagged and gated (G19)
+- ✅ M13d repurposing and localisation (DE/EN): adapt an approved deliverable into another type and/or
+  language, same claims only (G18), server-written provenance; glossary = product name (tenant
+  glossary still open)
 - M13e nurturing, MQL definition, lead scoring model
-- M13f measurement (demand-gen KPIs, win rate, launch adoption, PMM impact from the approval log)
+- ✅ M13f measurement, part 1: PMM impact report from the approval log (throughput, time to approval,
+  first-pass rate, correction loops, gate blocks), win rate, launch decisions, KPI status; CSV.
+  Still open: demand-gen funnel KPIs from HubSpot, launch adoption from product usage data
 - M13g channels (Google Ads, SEO/GEO, co-marketing), ABM and expansion campaigns, regulatory calendar
 - M13h suite messaging (umbrella + module level, cross-sell paths)
 - ✅ M14 win/loss & research: pseudonymised interviews with consent tracking and CRM reason codes,
@@ -28,9 +32,11 @@ End-to-end flow per PRODUCT_SPEC, simulated + live mode, review/approval, export
   stored readiness, launch plan (G16)
 - ✅ M16 regulatory radar: watched items, recorded changes with computed impact, change brief,
   reviewer resolution; governance panel on the dashboard
-- M16b allow-listed fetcher for watched sources (scheduled re-hash → proposed change for a person to confirm)
-- M14b rest of the customer loop: competitive and trend loop, insight & opportunity briefs,
-  consistency check, customer meeting preparation
+- ✅ M16b (competitors) allow-listed watcher for competitor pages: scheduled re-hash → PROPOSED market
+  signal for a person to confirm (`npm run watch:check`). Still open: the same for regulatory sources
+- ✅ M14b competitive and trend loop: market signals with stored excerpts, computed impact on
+  battlecards and assets, market insight brief (G20). Still open: consistency check, customer
+  meeting preparation
 - M15+: HubSpot (read-only), channel audit and editorial calendar (F3), product usage data
 
 ## P1

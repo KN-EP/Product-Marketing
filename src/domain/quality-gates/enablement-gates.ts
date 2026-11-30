@@ -9,7 +9,14 @@ import type { Statement } from "../schemas/common";
  */
 
 type Add = (
-  gate: "G2_references_exist" | "G11_number_basis" | "G12_customer_approval" | "G13_channel_limits" | "G14_deliverable_type",
+  gate:
+    | "G2_references_exist"
+    | "G11_number_basis"
+    | "G12_customer_approval"
+    | "G13_channel_limits"
+    | "G14_deliverable_type"
+    | "G18_adaptation_scope"
+    | "G19_planned_marked",
   severity: "critical" | "warning" | "info",
   path: string,
   message: string,
@@ -24,6 +31,12 @@ const COMPOUND = /\d+(?:[.,]\d+)?-[A-Za-zÄÖÜäöüß]/g;
 export const containsFigure = (text: string) => /\d/.test(text.replace(COMPOUND, ""));
 
 const supported = (s: Statement) => s.claimIds.length > 0 || s.evidence.length > 0;
+
+/** Words that say an item is not released yet (DE + EN). */
+const PLANNED_MARKER = /\b(geplant|planen|vorgesehen|in arbeit|in entwicklung|in vorbereitung|vorschau|planned|plan to|in progress|in development|coming|preview|roadmap)\b/i;
+/** Wording that announces a future release as if it were certain. */
+const FUTURE_RELEASE = /\b(kommt|kommen|wird verfügbar|werden verfügbar|erscheint|ab (q[1-4]|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)|will be available|will launch|is coming|ships in)\b/i;
+const PLANNED_TYPES = new Set(["product_newsletter", "roadmap_update"]);
 
 export function runEnablementGates(assetType: string, data: EnablementAsset, kb: KnowledgeSnapshot, add: Add): void {
   if (!isEnablementType(assetType)) return;
@@ -50,6 +63,18 @@ export function runEnablementGates(assetType: string, data: EnablementAsset, kb:
       }
       if (spec.numbersNeedBasis && containsFigure(s.text) && !supported(s) && block.assumptionIds.length === 0) {
         add("G11_number_basis", "critical", path, "Number without basis: cite an approved claim or mark it as an assumption");
+      }
+
+      // ── G19: planned items are never facts and say that they are planned ──
+      if (block.planned) {
+        if (s.kind === "fact") {
+          add("G19_planned_marked", "critical", path, "A planned item cannot be labelled as fact — mark it as hypothesis or suggestion");
+        }
+        if (!PLANNED_MARKER.test(s.text)) {
+          add("G19_planned_marked", "critical", path, "A planned item must say that it is planned (e.g. \"geplant\" / \"planned\")");
+        }
+      } else if (PLANNED_TYPES.has(assetType) && FUTURE_RELEASE.test(s.text)) {
+        add("G19_planned_marked", "warning", path, "Announces a future release — set planned: true and word it as planned");
       }
 
       // ── G13: ad fields and their character limits ──
@@ -84,6 +109,25 @@ export function runEnablementGates(assetType: string, data: EnablementAsset, kb:
       }
     }
   }
+  // ── G18: an adaptation adds no claims or competitor evidence and keeps the requested language ──
+  if (data.adaptedFrom) {
+    const af = data.adaptedFrom;
+    const claims = new Set(af.claimIds);
+    const cev = new Set(af.competitorEvidenceIds);
+    if (data.language !== af.targetLanguage) {
+      add("G18_adaptation_scope", "critical", "$.language", `Requested language is ${af.targetLanguage}, the deliverable is in ${data.language}`);
+    }
+    const all = [{ path: "$.purpose", s: data.purpose }, ...data.sections.flatMap((sec, si) => sec.blocks.map((blk, bi) => ({ path: `$.sections[${si}].blocks[${bi}].statement`, s: blk.statement })))];
+    for (const { path, s } of all) {
+      for (const id of s.claimIds) {
+        if (!claims.has(id)) add("G18_adaptation_scope", "critical", path, `Claim ${id} is not used in the approved source — an adaptation must not add claims`);
+      }
+      for (const id of s.competitorEvidenceIds) {
+        if (!cev.has(id)) add("G18_adaptation_scope", "critical", path, `Competitor evidence ${id} is not used in the approved source — an adaptation must not add comparisons`);
+      }
+    }
+  }
+
   if (assetType !== "case_study" && data.customerReference) {
     add("G12_customer_approval", "warning", "$.customerReference", "Customer reference is only used in case studies");
   }

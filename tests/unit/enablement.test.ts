@@ -85,7 +85,7 @@ describe("M13 gates", () => {
 
   it("G11 only applies to types whose numbers need a basis", () => {
     const outline = fixture("whitepaper_outline");
-    outline.sections[0]!.blocks.push({ label: "Chapter 3", statement: { text: "Chapter 3: five steps to an inventory", kind: "suggestion", claimIds: [], evidence: [], competitorEvidenceIds: [], kpiRefs: [], regulatory: false, comparative: false }, assumptionIds: [] });
+    outline.sections[0]!.blocks.push({ label: "Chapter 3", statement: { text: "Chapter 3: five steps to an inventory", kind: "suggestion", claimIds: [], evidence: [], competitorEvidenceIds: [], kpiRefs: [], regulatory: false, comparative: false }, assumptionIds: [], planned: false });
     expect(critical(runQualityGates("whitepaper_outline", outline, kb()))).toEqual([]);
   });
 
@@ -128,7 +128,7 @@ describe("M13 run input, prompt and pipeline", () => {
 
   it("the prompt is registered, versioned, lists every type and its rules", () => {
     expect(PROMPT_TEMPLATES).toContain(AGENT_ENABLEMENT_PROMPT);
-    expect(ENABLEMENT_PROMPT_VERSIONS).toEqual({ "agent-h.enablement-asset": "1.0.0" });
+    expect(ENABLEMENT_PROMPT_VERSIONS).toEqual({ "agent-h.enablement-asset": "1.1.0" });
     for (const t of ENABLEMENT_TYPES) expect(AGENT_ENABLEMENT_PROMPT.system).toContain(`- ${t} (`);
     expect(AGENT_ENABLEMENT_PROMPT.system).toMatch(/assumption/i);
     expect(AGENT_ENABLEMENT_PROMPT.system).toMatch(/never invent a customer/i);

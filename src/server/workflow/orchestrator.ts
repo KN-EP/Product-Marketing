@@ -10,7 +10,16 @@ import { MessagingFrameworkV1 } from "../../domain/schemas/agents";
 import { campaignIdempotencyKey, idempotencyKey, scopedIdempotencyKey, WORKFLOW_LIMITS, type WorkflowStatus } from "../../domain/workflow/workflow-state";
 import { releaseBriefNotes } from "../../domain/releases/release";
 import { GtmStrategyBriefV1, UseCaseMapV1 } from "../../domain/schemas/strategy";
-import { ENABLEMENT_CATALOG, ENABLEMENT_TYPES, type EnablementType } from "../../domain/schemas/enablement";
+import {
+  ENABLEMENT_CATALOG,
+  ENABLEMENT_TYPES,
+  EnablementAssetV1,
+  enablementReferences,
+  isEnablementType,
+  type AdaptedFrom,
+  type EnablementAsset,
+  type EnablementType,
+} from "../../domain/schemas/enablement";
 import { computeReadiness, launchBriefNotes } from "../../domain/launches/launch";
 import { changeBriefNotes, type Impact } from "../../domain/regulatory/radar";
 import { computeWinLossStats, MIN_INTERVIEWS_FOR_SYNTHESIS, winLossBriefNotes, type DealOutcome, type ConsentStatus } from "../../domain/research/win-loss";
@@ -18,6 +27,7 @@ import { Prisma } from "../../generated/prisma/client";
 import type { Db } from "../db/client";
 import { tenantDb, withTenantTx, type TenantDb } from "../db/tenant-scope";
 import { HttpError } from "../errors";
+import type { SignalImpact } from "../../domain/market/signals";
 import type { LlmProvider } from "../llm/types";
 import { INPUT_BRIEF_LABEL, isInternalAssetType } from "../assets/deliverables";
 import { log } from "../log";
@@ -44,6 +54,9 @@ import {
   LAUNCH_PROMPT_VERSIONS,
   REGULATORY_IMPACT,
   REGULATORY_PROMPT_VERSIONS,
+  MARKET_INSIGHT,
+  MARKET_PROMPT_VERSIONS,
+  type MarketInsightRunInputRefs,
   type RegulatoryImpactRunInputRefs,
   type LaunchRunInputRefs,
   type WinLossRunInputRefs,
@@ -64,6 +77,7 @@ import {
   runStrategyPipeline,
   runUseCasePipeline,
   runWinLossPipeline,
+  runMarketInsightPipeline,
   runLaunchPipeline,
   runRegulatoryChangePipeline,
 } from "./pipeline";
@@ -128,6 +142,7 @@ const ASSET_LABEL: Record<AssetType, string> = {
   win_loss_synthesis: "Win/loss synthesis",
   launch_plan: "Launch plan",
   regulatory_change_brief: "Regulatory change brief",
+  market_insight_brief: "Market & competitive insight brief",
   // M13a + M13b
   ...(Object.fromEntries(ENABLEMENT_TYPES.map((t) => [t, ENABLEMENT_CATALOG[t].label])) as Record<EnablementType, string>),
 };
@@ -263,14 +278,30 @@ export class InProcessOrchestrator implements OrchestratorAdapter {
       if (!strategy || !GtmStrategyBriefV1.safeParse(strategy.content).success) {
         throw new HttpError(409, "strategy_not_approved", "Approve the GTM strategy brief before generating assets or sales toolkit deliverables.");
       }
+      // M13d: an adaptation needs an approved source deliverable of the same campaign (checked again at run time).
+      let sourceVersionId: string | null = null;
+      if (refs.sourceAssetId) {
+        const src = await tdb.assets.latestApprovedOfAsset(refs.sourceAssetId);
+        if (!src || src.state !== "approved") throw new HttpError(409, "source_not_approved", "Only an approved deliverable can be adapted.");
+        if (src.campaignId !== campaign.id) throw new HttpError(409, "source_other_campaign", "The source deliverable belongs to another campaign.");
+        if (!isEnablementType(src.type)) {
+          throw new HttpError(409, "source_not_adaptable", "Only product assets, sales toolkit and ongoing communication deliverables can be adapted.");
+        }
+        sourceVersionId = src.versionId;
+      }
       admission = {
         kind,
         key: await scopedIdempotencyKey({
           tenantId: actor.tenantId,
           kind,
-          scope: { campaignId: campaign.id, deliverableType: refs.deliverableType },
+          scope: {
+            campaignId: campaign.id,
+            deliverableType: refs.deliverableType,
+            ...(refs.language ? { language: refs.language } : {}),
+            ...(refs.sourceAssetId ? { sourceAssetId: refs.sourceAssetId } : {}),
+          },
           promptVersions: ENABLEMENT_PROMPT_VERSIONS,
-          dataVersion: strategy.versionId,
+          dataVersion: sourceVersionId ? `${strategy.versionId}|${sourceVersionId}` : strategy.versionId,
           ...(requestNonce ? { requestNonce } : {}),
         }),
         promptVersions: ENABLEMENT_PROMPT_VERSIONS,
@@ -389,6 +420,32 @@ export class InProcessOrchestrator implements OrchestratorAdapter {
           ...(requestNonce ? { requestNonce } : {}),
         }),
         promptVersions: RESEARCH_PROMPT_VERSIONS,
+        inputRefs: refs,
+        campaignId: null,
+      };
+    } else if (parsed.data.kind === MARKET_INSIGHT) {
+      const { kind, requestNonce, ...refs } = parsed.data;
+      if (refs.competitorId) await tdb.market.getCompetitor(refs.competitorId);
+      const signals = await tdb.market.listSignals({
+        status: ["confirmed"],
+        ...(refs.competitorId ? { competitorId: refs.competitorId } : {}),
+        observedSince: periodStart(this.now(), refs.periodDays),
+      });
+      if (signals.length === 0) {
+        throw new HttpError(409, "no_signals", "Record or confirm at least one market signal in the period before generating an insight brief.");
+      }
+      admission = {
+        kind,
+        key: await scopedIdempotencyKey({
+          tenantId: actor.tenantId,
+          kind,
+          scope: { competitorId: refs.competitorId ?? "all", periodDays: String(refs.periodDays ?? DEFAULT_SIGNAL_PERIOD_DAYS) },
+          promptVersions: MARKET_PROMPT_VERSIONS,
+          // New or newly confirmed signals mean a new brief.
+          dataVersion: signals.map((x) => `${x.id}:${x.updatedAt.toISOString()}`).join("|"),
+          ...(requestNonce ? { requestNonce } : {}),
+        }),
+        promptVersions: MARKET_PROMPT_VERSIONS,
         inputRefs: refs,
         campaignId: null,
       };
@@ -673,6 +730,35 @@ export class InProcessOrchestrator implements OrchestratorAdapter {
         throw new HttpError(409, "strategy_not_approved", "Approve the GTM strategy brief before generating assets or sales toolkit deliverables.");
       }
       const plan = approvedPlan ? CampaignPlanV1.safeParse(approvedPlan.content) : null;
+      // M13d: adapting an approved deliverable of the same campaign (repurpose and/or localise).
+      let adaptation: { source: EnablementAsset; adaptedFrom: AdaptedFrom } | null = null;
+      if (refs.sourceAssetId) {
+        const src = await tdb.assets.latestApprovedOfAsset(refs.sourceAssetId);
+        if (!src || src.state !== "approved") {
+          throw new HttpError(409, "source_not_approved", "Only an approved deliverable can be adapted.");
+        }
+        if (src.campaignId !== campaign.id) {
+          throw new HttpError(409, "source_other_campaign", "The source deliverable belongs to another campaign.");
+        }
+        const parsedSrc = isEnablementType(src.type) ? EnablementAssetV1.safeParse(src.content) : null;
+        if (!parsedSrc?.success) {
+          throw new HttpError(409, "source_not_adaptable", "Only product assets, sales toolkit and ongoing communication deliverables can be adapted.");
+        }
+        const used = enablementReferences(parsedSrc.data);
+        adaptation = {
+          source: parsedSrc.data,
+          adaptedFrom: {
+            sourceAssetId: src.assetId,
+            sourceVersionId: src.versionId,
+            sourceType: parsedSrc.data.deliverableType,
+            sourceLanguage: parsedSrc.data.language,
+            targetLanguage: refs.language ?? parsedSrc.data.language,
+            claimIds: used.claimIds,
+            competitorEvidenceIds: used.competitorEvidenceIds,
+          },
+        };
+      }
+      const targetLanguage = adaptation?.adaptedFrom.targetLanguage ?? refs.language;
       const base = {
         snapshot,
         sourceClassifications,
@@ -681,23 +767,41 @@ export class InProcessOrchestrator implements OrchestratorAdapter {
           productName: campaign.product.name,
           market: campaign.market,
           persona: `${campaign.persona.name} (${campaign.persona.role})`,
-          notes: `${campaignBriefNotes(campaign)}\nrequested_deliverable_type: ${refs.deliverableType}`,
+          notes: [
+            campaignBriefNotes(campaign),
+            `requested_deliverable_type: ${refs.deliverableType}`,
+            targetLanguage ? `target_language: ${targetLanguage}` : "",
+            adaptation ? `adaptation_of: ${adaptation.adaptedFrom.sourceType} (${adaptation.adaptedFrom.sourceLanguage}) — use only the claims and competitor evidence it uses` : "",
+          ]
+            .filter(Boolean)
+            .join("\n"),
         },
         ...(mf?.success ? { messagingFramework: mf.data } : {}),
         gtmStrategy: strategy.data,
         ...(plan?.success ? { campaignPlan: plan.data } : {}),
+        ...(adaptation
+          ? {
+              adaptationSource: {
+                type: adaptation.adaptedFrom.sourceType,
+                language: adaptation.adaptedFrom.sourceLanguage,
+                content: adaptation.source,
+                glossary: [campaign.product.name],
+              },
+            }
+          : {}),
       };
       return {
         snapshot,
-        titleSuffix: campaign.name,
+        titleSuffix: adaptation ? `${campaign.name} (${adaptation.adaptedFrom.targetLanguage.toUpperCase()}, adapted)` : campaign.name,
         campaignId: campaign.id,
         run: (provider: LlmProvider, budget: CostBudget, progress: Progress, onStep: () => Promise<unknown>) =>
-          runEnablementPipeline(refs.deliverableType)(base, provider, budget, progress, onStep),
+          runEnablementPipeline(refs.deliverableType, adaptation?.adaptedFrom)(base, provider, budget, progress, onStep),
         validationMeta: () => ({
           deliverableType: refs.deliverableType,
           approvedStrategyVersionId: approvedStrategy!.versionId,
           approvedMessagingFrameworkVersionId: mf?.success ? approvedMf!.versionId : null,
           approvedCampaignPlanVersionId: plan?.success ? approvedPlan!.versionId : null,
+          ...(adaptation ? { adaptedFromVersionId: adaptation.adaptedFrom.sourceVersionId, targetLanguage: adaptation.adaptedFrom.targetLanguage } : {}),
         }),
       };
     }
@@ -782,6 +886,36 @@ export class InProcessOrchestrator implements OrchestratorAdapter {
         run: (provider: LlmProvider, budget: CostBudget, progress: Progress, onStep: () => Promise<unknown>) =>
           runReleasePipeline(base, provider, budget, progress, onStep),
         validationMeta: () => ({ releaseType: release.type, audiences: release.audiences.length }),
+      };
+    }
+    if (kind === MARKET_INSIGHT) {
+      const refs = inputRefs as MarketInsightRunInputRefs;
+      const asOf = this.now().toISOString().slice(0, 10);
+      const [signals, { snapshot, sourceClassifications }, policy, competitor] = await Promise.all([
+        tdb.market.listSignals({ status: ["confirmed"], ...(refs.competitorId ? { competitorId: refs.competitorId } : {}), observedSince: periodStart(this.now(), refs.periodDays) }),
+        tdb.knowledge.snapshot({ forAgent: true }),
+        tdb.tenant.policy(),
+        refs.competitorId ? tdb.market.getCompetitor(refs.competitorId) : Promise.resolve(null),
+      ]);
+      if (signals.length === 0) throw new HttpError(409, "no_signals", "No confirmed market signals in the period.");
+      const marketSignals = marketSignalsSnapshot(asOf, signals.slice(0, 50));
+      const base = {
+        snapshot,
+        sourceClassifications,
+        policy,
+        brief: {
+          productName: competitor ? `Market & competition: ${competitor.name}` : "Market & competition",
+          notes: `period_days: ${refs.periodDays ?? DEFAULT_SIGNAL_PERIOD_DAYS}\nconfirmed_signals: ${marketSignals.signals.length}\naffected_assets: ${marketSignals.impact.affectedAssets.length}`,
+        },
+        marketSignals,
+      };
+      return {
+        snapshot,
+        titleSuffix: `${competitor?.name ?? "all competitors & market"} (${asOf})`,
+        campaignId: null,
+        run: (provider: LlmProvider, budget: CostBudget, progress: Progress, onStep: () => Promise<unknown>) =>
+          runMarketInsightPipeline(base, provider, budget, progress, onStep),
+        validationMeta: () => ({ asOf, signals: marketSignals.signals.length, affectedAssets: marketSignals.impact.affectedAssets.length }),
       };
     }
     if (kind === REGULATORY_IMPACT) {
@@ -1025,4 +1159,39 @@ export class InProcessOrchestrator implements OrchestratorAdapter {
   }
 }
 
-export { CAMPAIGN_ASSET, CAMPAIGN_GTM, CAMPAIGN_PERFORMANCE, CAMPAIGN_STRATEGY, PMM_THREE_ASSET, LAUNCH_PLANNING, REGULATORY_IMPACT, RELEASE_COMMUNICATION, USE_CASE_DEFINITION, WIN_LOSS_SYNTHESIS };
+export { CAMPAIGN_ASSET, CAMPAIGN_GTM, CAMPAIGN_PERFORMANCE, CAMPAIGN_STRATEGY, MARKET_INSIGHT, PMM_THREE_ASSET, LAUNCH_PLANNING, REGULATORY_IMPACT, RELEASE_COMMUNICATION, USE_CASE_DEFINITION, WIN_LOSS_SYNTHESIS };
+
+/** M14b: default look-back of the market insight run. */
+export const DEFAULT_SIGNAL_PERIOD_DAYS = 90;
+
+function periodStart(now: Date, days: number | undefined): Date {
+  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  d.setUTCDate(d.getUTCDate() - (days ?? DEFAULT_SIGNAL_PERIOD_DAYS));
+  return d;
+}
+
+/** Server-written signal snapshot and the merged impact of all signals (deduplicated by asset). */
+export function marketSignalsSnapshot(
+  asOf: string,
+  signals: readonly { id: string; kind: string; title: string; observedOn: Date; sourceId: string; impact: unknown; competitor: { name: string } | null }[],
+) {
+  const affected = new Map<string, { assetId: string; title: string; reasons: Set<string> }>();
+  const recheck = new Set<string>();
+  for (const s of signals) {
+    const imp = (s.impact ?? null) as SignalImpact | null;
+    for (const a of imp?.affectedAssets ?? []) {
+      const cur = affected.get(a.assetId) ?? { assetId: a.assetId, title: a.title, reasons: new Set<string>() };
+      a.reasons.forEach((r) => cur.reasons.add(r));
+      affected.set(a.assetId, cur);
+    }
+    for (const id of imp?.evidenceToRecheck ?? []) recheck.add(id);
+  }
+  return {
+    asOf,
+    signals: signals.map((s) => ({ id: s.id, kind: s.kind, title: s.title, competitor: s.competitor?.name ?? null, observedOn: s.observedOn.toISOString().slice(0, 10), sourceId: s.sourceId })),
+    impact: {
+      affectedAssets: [...affected.values()].map((a) => ({ assetId: a.assetId, title: a.title.slice(0, 400), reasons: [...a.reasons].sort() })),
+      evidenceToRecheck: [...recheck].sort(),
+    },
+  };
+}

@@ -486,6 +486,135 @@ export function tenantDb(actor: Actor, db: DbTx) {
     },
 
     /** M14: win/loss interviews (pseudonymised; notes only as a consented interview source). */
+    /** M14b + M16b: market signals and competitor watches. */
+    market: {
+      listSignals: (where: { status?: ("proposed" | "confirmed" | "dismissed")[]; competitorId?: string; observedSince?: Date } = {}) =>
+        db.marketSignal.findMany({
+          where: {
+            tenantId,
+            ...(where.status ? { status: { in: where.status } } : {}),
+            ...(where.competitorId ? { competitorId: where.competitorId } : {}),
+            ...(where.observedSince ? { observedOn: { gte: where.observedSince } } : {}),
+          },
+          orderBy: [{ observedOn: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+          select: {
+            id: true,
+            kind: true,
+            status: true,
+            title: true,
+            summary: true,
+            observedOn: true,
+            sourceId: true,
+            watchId: true,
+            impact: true,
+            createdAt: true,
+            updatedAt: true,
+            decidedAt: true,
+            competitor: { select: { id: true, name: true } },
+            source: { select: { url: true, content: true } },
+          },
+        }),
+      getSignal: async (id: string) =>
+        orNotFound(
+          await db.marketSignal.findFirst({ where: { id, tenantId }, select: { id: true, status: true, competitorId: true, title: true, sourceId: true } }),
+          "market signal",
+        ),
+      createSignal: (data: {
+        kind: string;
+        status: "proposed" | "confirmed";
+        competitorId: string | null;
+        title: string;
+        summary: string;
+        observedOn: Date;
+        sourceId: string;
+        watchId?: string | null;
+        impact?: unknown;
+        recordedById: string | null;
+      }) =>
+        db.marketSignal.create({
+          data: {
+            tenantId,
+            kind: data.kind as never,
+            status: data.status,
+            competitorId: data.competitorId,
+            title: data.title,
+            summary: data.summary,
+            observedOn: data.observedOn,
+            sourceId: data.sourceId,
+            watchId: data.watchId ?? null,
+            ...(data.impact !== undefined ? { impact: json(data.impact) } : {}),
+            recordedById: data.recordedById,
+            ...(data.status === "confirmed" ? { decidedById: data.recordedById, decidedAt: new Date() } : {}),
+          },
+          select: { id: true },
+        }),
+      /** Only a proposed signal can be decided (optimistic: concurrent decisions → 409). */
+      decideSignal: async (id: string, data: { status: "confirmed" | "dismissed"; impact: unknown | null; decidedById: string; at: Date }) => {
+        const r = await db.marketSignal.updateMany({
+          where: { id, tenantId, status: "proposed" },
+          data: { status: data.status, decidedById: data.decidedById, decidedAt: data.at, ...(data.impact !== null ? { impact: json(data.impact) } : {}) },
+        });
+        if (r.count !== 1) throw new ConflictError("The signal was already decided.");
+      },
+      competitorEvidence: () => db.competitorEvidence.findMany({ where: { tenantId }, select: { id: true, competitorId: true, state: true } }),
+      getCompetitor: async (id: string) =>
+        orNotFound(await db.competitor.findFirst({ where: { id, tenantId }, select: { id: true, name: true, website: true } }), "competitor"),
+      listCompetitors: () =>
+        db.competitor.findMany({ where: { tenantId }, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, website: true } }),
+      insightBriefs: () =>
+        db.asset.findMany({
+          where: { tenantId, type: "market_insight_brief" },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { id: true, title: true, state: true, createdAt: true },
+        }),
+      listWatches: () =>
+        db.competitorWatch.findMany({
+          where: { tenantId },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, url: true, label: true, active: true, lastCheckedAt: true, lastChangedAt: true, lastError: true, lastHash: true, lastText: true, competitor: { select: { id: true, name: true, website: true } } },
+        }),
+      createWatch: (data: { competitorId: string; url: string; label: string }) =>
+        db.competitorWatch.create({ data: { tenantId, ...data }, select: { id: true } }),
+      recordCheck: (id: string, data: { lastHash?: string; lastText?: string; lastCheckedAt: Date; lastChangedAt?: Date; lastError: string | null }) =>
+        db.competitorWatch.updateMany({ where: { id, tenantId }, data }),
+    },
+    /** M13f: everything the PMM impact report computes from (deliverables only; no content). */
+    impact: {
+      assets: () =>
+        db.asset.findMany({
+          where: { tenantId, type: { notIn: [...INTERNAL_ASSET_TYPES] } },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: {
+            id: true,
+            type: true,
+            createdAt: true,
+            versions: {
+              where: { tenantId },
+              select: {
+                id: true,
+                versionNumber: true,
+                createdAt: true,
+                generationMode: true,
+                gatesPassed: true,
+                approvals: { where: { tenantId }, select: { assetVersionId: true, decision: true, createdAt: true } },
+              },
+            },
+          },
+        }),
+      interviews: () =>
+        db.winLossInterview.findMany({
+          where: { tenantId },
+          select: { outcome: true, segment: true, reasons: true, primaryReason: true, consentStatus: true, competitor: { select: { name: true } } },
+        }),
+      launchDecisions: async () => {
+        const rows = await db.launchDecision.groupBy({ by: ["decision"], where: { tenantId }, _count: { _all: true } });
+        const n = (d: string) => rows.find((r) => r.decision === d)?._count._all ?? 0;
+        return { go: n("go"), noGo: n("no_go") };
+      },
+      campaigns: () =>
+        db.campaign.findMany({ where: { tenantId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, name: true, startsOn: true, endsOn: true } }),
+    },
     winLoss: {
       getById: async (id: string) =>
         orNotFound(
@@ -731,6 +860,19 @@ export function tenantDb(actor: Actor, db: DbTx) {
        * that was generated for the given product and persona (via its run's
        * inputRefs) — e.g. the messaging framework used as campaign context.
        */
+      /**
+       * M13d: the most recently APPROVED version of ONE asset (the source of an
+       * adaptation). 404 for a foreign or unknown id; null if it was never approved.
+       */
+      latestApprovedOfAsset: async (assetId: string): Promise<{ assetId: string; type: AssetType; state: string; campaignId: string | null; versionId: string; content: unknown } | null> => {
+        const asset = orNotFound(await db.asset.findFirst({ where: { id: assetId, tenantId }, select: { id: true, type: true, state: true, campaignId: true } }), "asset");
+        const a = await db.approval.findFirst({
+          where: { tenantId, decision: "approved", assetVersion: { tenantId, assetId: asset.id } },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { assetVersion: { select: { id: true, content: true } } },
+        });
+        return a ? { assetId: asset.id, type: asset.type as AssetType, state: asset.state, campaignId: asset.campaignId, versionId: a.assetVersion.id, content: a.assetVersion.content } : null;
+      },
       /** Most recently APPROVED version of a campaign deliverable of this type (e.g. the campaign plan). */
       latestApprovedForCampaign: async (type: AssetType, campaignId: string): Promise<{ assetId: string; versionId: string; versionNumber: number; content: unknown } | null> => {
         const a = await db.approval.findFirst({
@@ -898,6 +1040,12 @@ export function tenantDb(actor: Actor, db: DbTx) {
         }),
       getById: async (id: string) =>
         orNotFound(await db.source.findFirst({ where: { id, tenantId } }), "source"),
+      /** M14b: the verbatim excerpt of a market signal (public page or internal feedback). */
+      createSignalSource: (data: { kind: "public_web" | "interview"; title: string; url: string | null; publisher: string | null; content: string; contentHash: string; retrievedAt: Date }) =>
+        db.source.create({
+          data: { tenantId, classification: data.kind === "public_web" ? "public" : "internal", status: "active", ...data },
+          select: { id: true },
+        }),
       /** M14: the notes of a consented interview, stored as a confidential interview source. */
       createInterview: (data: { title: string; content: string; contentHash: string; retrievedAt: Date; isSynthetic?: boolean }) =>
         db.source.create({

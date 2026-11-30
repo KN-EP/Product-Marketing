@@ -20,6 +20,8 @@ import { getDb } from "@/server/db";
 import { tenantDb } from "@/server/db/tenant-scope";
 import { or404 } from "@/server/http/page";
 import { INPUT_BRIEF_LABEL, isInternalAssetType } from "@/server/assets/deliverables";
+import { AdaptStart } from "@/components/campaign/adapt-start";
+import { EnablementAssetV1, isEnablementType } from "@/domain/schemas/enablement";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +68,14 @@ export default async function AssetPage({
   const showDecision = !internal && rec.state === "pending_review" && isCurrent && canReview(actor);
   const showSubmit = !internal && (rec.state === "draft" || rec.state === "changes_requested") && isCurrent && hasRole(actor, "editor");
   const showEdit = !internal && hasRole(actor, "editor") && rec.state !== "archived" && rec.state !== "pending_review";
+  // M13d: an approved product asset, sales toolkit or ongoing communication deliverable can be adapted.
+  const adaptable =
+    rec.state === "approved" && approved && isEnablementType(rec.type) && hasRole(actor, "editor")
+      ? await tdb.assets.latestApprovedOfAsset(rec.id).then((src) => {
+          const parsed = src?.campaignId ? EnablementAssetV1.safeParse(src.content) : null;
+          return parsed?.success && src?.campaignId ? { campaignId: src.campaignId, type: parsed.data.deliverableType, language: parsed.data.language } : null;
+        })
+      : null;
 
   return (
     <>
@@ -109,6 +119,11 @@ export default async function AssetPage({
             Approved by {names.get(approved.approval.reviewerId) ?? "a former member"} on {fmtDate(approved.approval.createdAt)}.
           </AlertDescription>
         </Alert>
+      ) : null}
+      {adaptable ? (
+        <Section id="adapt" title="Repurpose or localise" description="Creates a new deliverable from this approved version: other format and/or language, same approved claims only (gate G18).">
+          <AdaptStart campaignId={adaptable.campaignId} sourceAssetId={rec.id} sourceType={adaptable.type} sourceLanguage={adaptable.language} />
+        </Section>
       ) : null}
       {viewed && !isCurrent ? (
         <Alert>

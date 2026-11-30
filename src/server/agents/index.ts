@@ -15,6 +15,7 @@ import { EnablementAssetV1, type EnablementType } from "../../domain/schemas/ena
 import { WinLossSynthesisDraftV1, type WinLossStats } from "../../domain/schemas/research";
 import { LaunchPlanDraftV1 } from "../../domain/schemas/launch";
 import { RegulatoryChangeBriefV1 } from "../../domain/schemas/regulatory";
+import { MarketInsightBriefDraftV1 } from "../../domain/schemas/market";
 import { promptClassification, type DataClassification, type ExternalModelPolicy } from "../llm/classification";
 import type { LlmMode, LlmProvider, LlmUsage, OutputSpec } from "../llm/types";
 import {
@@ -28,6 +29,7 @@ import {
   AGENT_F_SALES_PLAY_PROMPT,
   AGENT_G_PERFORMANCE_PROMPT,
   AGENT_LAUNCH_PROMPT,
+  AGENT_MARKET_PROMPT,
   AGENT_REGULATORY_CHANGE_PROMPT,
   AGENT_RELEASE_PROMPT,
   AGENT_RESEARCH_PROMPT,
@@ -61,6 +63,10 @@ export interface AgentInput {
   gtmStrategy?: z.infer<typeof GtmStrategyBriefV1>;
   /** M14: server-computed statistics of the consented win/loss interviews. */
   winLossStats?: { asOf: string; stats: WinLossStats };
+  /** M13d: the APPROVED deliverable to adapt, with glossary terms to keep unchanged. */
+  adaptationSource?: { type: string; language: string; content: unknown; glossary: string[] };
+  /** M14b: confirmed market signals and their computed impact. */
+  marketSignals?: { asOf: string; signals: unknown[]; impact: unknown };
 }
 
 /** The prompt input an agent sees: only the context blocks that are set. */
@@ -74,6 +80,8 @@ export function promptInputOf(input: AgentInput): PromptInput {
     ...(input.useCaseMap ? { useCaseMap: input.useCaseMap } : {}),
     ...(input.gtmStrategy ? { gtmStrategy: input.gtmStrategy } : {}),
     ...(input.winLossStats ? { winLossStats: input.winLossStats } : {}),
+    ...(input.adaptationSource ? { adaptationSource: input.adaptationSource } : {}),
+    ...(input.marketSignals ? { marketSignals: input.marketSignals } : {}),
   };
 }
 
@@ -271,3 +279,17 @@ export const runLaunchAgent = (input: AgentInput, provider: LlmProvider) => runA
 /** M16 regulatory change agent — what changed and which messages to update. */
 export const runRegulatoryChangeAgent = (input: AgentInput, provider: LlmProvider) =>
   runAgent(OUTPUT_SPECS.regulatory_change_brief, AGENT_REGULATORY_CHANGE_PROMPT, input, provider);
+
+/** M14b market insight agent — insights and recommendations from confirmed market signals (draft; the server adds signals and impact). */
+export const runMarketAgent = (input: AgentInput, provider: LlmProvider) =>
+  runAgent(
+    {
+      assetType: "market_insight_brief",
+      schema: MarketInsightBriefDraftV1,
+      toolName: "submit_market_insight_brief",
+      toolDescription: "Submit the market insight brief (market_insight_brief.v1).",
+    },
+    AGENT_MARKET_PROMPT,
+    input,
+    provider,
+  );

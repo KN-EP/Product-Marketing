@@ -746,6 +746,10 @@ export function tenantViews(tenantId: string, db: DbTx) {
         regulatoryChanges,
         regulatoryResolved,
         changeBriefs,
+        ongoingComms,
+        adaptations,
+        signalsRecorded,
+        insightBriefs,
       ] = await Promise.all([
         db.workflowRun.count({ where: { tenantId, status: "completed", kind: "pmm_three_asset" } }),
         db.asset.count({ where: { tenantId, state: "pending_review", ...DELIVERABLE } }),
@@ -775,6 +779,10 @@ export function tenantViews(tenantId: string, db: DbTx) {
         db.regulatoryChange.count({ where: { tenantId } }),
         db.regulatoryChange.count({ where: { tenantId, resolvedAt: { not: null } } }),
         db.asset.count({ where: { tenantId, type: "regulatory_change_brief" } }),
+        db.asset.count({ where: { tenantId, type: { in: ["product_newsletter", "roadmap_update", "onboarding_guide", "messaging_update"] } } }),
+        db.workflowRun.count({ where: { tenantId, kind: "campaign_asset", inputRefs: { path: ["sourceAssetId"], string_starts_with: "" } } }),
+        db.marketSignal.count({ where: { tenantId, recordedById: { not: null } } }),
+        db.asset.count({ where: { tenantId, type: "market_insight_brief" } }),
       ]);
       return {
         runsCompleted,
@@ -805,6 +813,10 @@ export function tenantViews(tenantId: string, db: DbTx) {
         regulatoryChanges,
         regulatoryResolved,
         changeBriefs,
+        ongoingComms,
+        adaptations,
+        signalsRecorded,
+        insightBriefs,
       };
     },
   };
