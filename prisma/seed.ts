@@ -26,6 +26,7 @@ import { buildSnapshot, type ClaimRecord, type SourceRecord } from "../src/domai
 import { DEMO_INTERVIEWS } from "../src/demo/research-fixtures";
 import { DEMO_LAUNCHES } from "../src/demo/launch-fixtures";
 import { DEMO_WATCHES } from "../src/demo/regulatory-fixtures";
+import { DEMO_SIGNALS } from "../src/demo/market-fixtures";
 import { runQualityGates } from "../src/domain/quality-gates/gates";
 import type { Role } from "../src/domain/actor";
 import { createPrismaClient, type Db } from "../src/server/db/client";
@@ -242,6 +243,48 @@ async function upsertLaunches(db: Db, tenantId: string) {
   }
 }
 
+/**
+ * M14b: two synthetic confirmed market signals for the demo tenant (each with
+ * its excerpt as a source) and a synthetic website for competitor A, so the
+ * market loop and the watcher allow-list can be shown without real data.
+ */
+async function upsertMarketSignals(db: Db, tenantId: string) {
+  const competitorId = SEED_IDS[DEMO_TENANT_ID].competitors[0]!;
+  await db.competitor.update({ where: { id: competitorId }, data: { website: "https://competitor-a.example" } });
+  const recheck = DEMO_COMPETITOR_EVIDENCE.filter((e) => e.competitorId === competitorId && e.state === "approved").map((e) => e.id).sort();
+  const today = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
+  for (const sig of DEMO_SIGNALS) {
+    const sourceId = `src_${sig.id}`;
+    const src = {
+      kind: "interview" as const,
+      title: `Signal: ${sig.title}`,
+      url: null,
+      publisher: null,
+      classification: "internal" as const,
+      status: "active" as const,
+      content: sig.excerpt,
+      contentHash: createHash("sha256").update(sig.excerpt).digest("hex"),
+      retrievedAt: today,
+      isSynthetic: true,
+    };
+    await db.source.upsert({ where: { id: sourceId }, create: { id: sourceId, tenantId, ...src }, update: src });
+    const isCompetitor = sig.kind === "competitor_release";
+    const observedOn = new Date(today.getTime() + sig.observedOffsetDays * 86_400_000);
+    const data = {
+      kind: sig.kind,
+      status: "confirmed" as const,
+      competitorId: isCompetitor ? competitorId : null,
+      title: sig.title,
+      summary: sig.summary,
+      observedOn,
+      sourceId,
+      impact: isCompetitor ? { competitorId, affectedAssets: [], evidenceToRecheck: recheck } : { competitorId: null, affectedAssets: [], evidenceToRecheck: [] },
+      recordedById: null,
+    };
+    await db.marketSignal.upsert({ where: { id: sig.id }, create: { id: sig.id, tenantId, ...data }, update: data });
+  }
+}
+
 /** M16: watched regulatory items (the source text and claim states are restored by upsertKnowledge). */
 async function upsertWatches(db: Db, tenantId: string) {
   for (const w of DEMO_WATCHES.filter((x) => x.tenantId === tenantId)) {
@@ -428,6 +471,7 @@ export async function seed(db: Db, opts: { password: string }): Promise<void> {
     const data = { competitorId: e.competitorId, sourceId: e.sourceId, assertion: e.assertion, excerpt: e.excerpt, state: e.state };
     await db.competitorEvidence.upsert({ where: { id: e.id }, create: { id: e.id, tenantId: DEMO_TENANT_ID, ...data }, update: data });
   }
+  await upsertMarketSignals(db, DEMO_TENANT_ID);
 
   const demoKb = buildSnapshot({
     tenantId: DEMO_TENANT_ID,

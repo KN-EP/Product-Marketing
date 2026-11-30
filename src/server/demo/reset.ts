@@ -75,11 +75,23 @@ export async function resetDemoData(
       const installedUnits = await tx.installedUnit.deleteMany({ where });
       await tx.installedBaseImport.deleteMany({ where });
       await tx.tenant.updateMany({ where: { id: { in: ids }, isDemo: true }, data: { industryProfile: "software" } });
+      // M14b + M16b: market signals and competitor watches, then the signal sources nothing else references.
+      await tx.marketSignal.deleteMany({ where });
+      await tx.competitorWatch.deleteMany({ where });
+      await tx.source.deleteMany({
+        where: {
+          ...where,
+          OR: [{ title: { startsWith: "Signal: " } }, { title: { startsWith: "Watched page changed: " } }],
+          marketSignals: { none: {} },
+          claimEvidence: { none: {} },
+          competitorEvidence: { none: {} },
+        },
+      });
       // M14: interviews first (they reference their notes source), then the unreferenced interview sources.
       const interviews = await tx.winLossInterview.deleteMany({ where });
       await tx.source.deleteMany({ where: { ...where, kind: "interview", claimEvidence: { none: {} }, competitorEvidence: { none: {} } } });
       const auditEvents = await tx.auditEvent.deleteMany({
-        where: { ...where, entityType: { in: ["Asset", "WorkflowRun", "Campaign", "Kpi", "Release", "WinLossInterview", "Launch", "RegulatoryChange", "InstalledBaseImport", "ServiceHandover", "CostComparison", "Tenant"] } },
+        where: { ...where, entityType: { in: ["Asset", "WorkflowRun", "Campaign", "Kpi", "Release", "WinLossInterview", "Launch", "RegulatoryChange", "InstalledBaseImport", "ServiceHandover", "CostComparison", "MarketSignal", "CompetitorWatch", "Tenant"] } },
       });
       return {
         tenants: tenants.map((t) => t.slug),

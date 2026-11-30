@@ -52,6 +52,8 @@ describe("A1 — three deliverables; the input brief is internal", () => {
       "launch_plan",
       // M16 regulatory radar
       "regulatory_change_brief",
+      // M14b market & competitive loop
+      "market_insight_brief",
     ]);
     expect(() => assertDeliverable("product_intelligence_brief")).toThrow(expect.objectContaining({ status: 409, code: "internal_input" }));
     expect(() => assertDeliverable("competitive_battlecard")).not.toThrow();

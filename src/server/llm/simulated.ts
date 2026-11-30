@@ -14,7 +14,8 @@ import {
   SIMULATED_USE_CASE_MAP,
 } from "../../demo/fixtures";
 import { kpiResultsFromPrompt, simulatedPerformanceReview } from "../../demo/performance";
-import { simulatedEnablementAsset } from "../../demo/enablement-fixtures";
+import { simulatedAdaptation, simulatedEnablementAsset } from "../../demo/enablement-fixtures";
+import { simulatedMarketInsight } from "../../demo/market-fixtures";
 import { simulatedWinLossSynthesis } from "../../demo/research-fixtures";
 import { SIMULATED_LAUNCH_PLAN } from "../../demo/launch-fixtures";
 import { simulatedChangeBrief } from "../../demo/regulatory-fixtures";
@@ -63,8 +64,13 @@ const DEFAULT_FIXTURES: Record<AssetType, unknown | ((prompt: RenderedPrompt) =>
   launch_plan: SIMULATED_LAUNCH_PLAN,
   // M16: cites the updated watched source verbatim (read from the prompt).
   regulatory_change_brief: (prompt: RenderedPrompt) => simulatedChangeBrief(prompt.user),
+  // M14b: one insight per signal in the prompt, quoting its source verbatim; only computed affected assets.
+  market_insight_brief: (prompt: RenderedPrompt) => simulatedMarketInsight(prompt.user),
   // M13a + M13b: one fixture per deliverable type; the one-pager v1 deliberately fails gate G11.
-  ...(Object.fromEntries(ENABLEMENT_TYPES.map((t) => [t, simulatedEnablementAsset(t)])) as Record<EnablementType, unknown>),
+  // M13d: with an <adaptation_source> in the prompt, the same statements restructured for the target type and language.
+  ...(Object.fromEntries(
+    ENABLEMENT_TYPES.map((t) => [t, (prompt: RenderedPrompt) => simulatedAdaptation(t, prompt.user) ?? simulatedEnablementAsset(t)]),
+  ) as Record<EnablementType, unknown>),
 };
 
 /**

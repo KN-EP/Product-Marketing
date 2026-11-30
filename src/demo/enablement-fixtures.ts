@@ -27,7 +27,7 @@ const OVERVIEW = S("Organisations need an overview of the AI systems they use to
   evidence: [REG],
 });
 
-type Block = { label?: string; statement: ReturnType<typeof S>; assumptionIds?: string[]; adField?: string };
+type Block = { label?: string; statement: ReturnType<typeof S>; assumptionIds?: string[]; adField?: string; planned?: boolean };
 const b = (label: string, statement: ReturnType<typeof S>, extra: Partial<Block> = {}): Block => ({ label, statement, assumptionIds: [], ...extra });
 const sec = (heading: string, ...blocks: Block[]) => ({ heading, blocks });
 
@@ -145,10 +145,59 @@ const FIXTURES: Record<EnablementType, unknown> = {
     sec("Module 2 — What we never say", b("Rule", S("Never promise that the module makes a customer compliant.", "suggestion", { regulatory: true }))),
     sec("Knowledge check", b("Question 1", S("What does the register record per AI system? — Answer: risk category and responsible owner.", "suggestion", { claimIds: ["clm_risk_owner"] }))),
   ]),
+  // M13c: ongoing product communication. Planned items are flagged and worded as planned (gate G19).
+  product_newsletter: base("product_newsletter", "[SYNTHETIC] Product newsletter: what's new in the AI register", "Existing customers (admins and compliance leads)", S("Keep customers informed about released improvements and what is planned.", "suggestion"), [
+    sec("Subject line", b("Subject", S("New in your AI register: documentation packs per AI system", "suggestion", { claimIds: ["clm_doc_pack"] }))),
+    sec("What is new", b("Documentation", DOCPACK), b("Audit trail", AUDIT)),
+    sec("What is planned", b("Preview", S("Planned: reminders when an AI system has no owner yet — we will confirm the timing in a later issue.", "hypothesis"), { planned: true })),
+    sec("Call to action", b("Next step", S("Open the register and generate your first documentation pack.", "suggestion"))),
+  ]),
+  roadmap_update: base("roadmap_update", "[SYNTHETIC] Roadmap update Q1", "Customers and partners", S("Show what was released and what is planned — planned items are never promised.", "suggestion"), [
+    sec("Released", b("Register", REGISTER), b("Documentation", DOCPACK)),
+    sec("Planned", b("Owner reminders", S("Planned: reminders for AI systems without an owner. Scope and timing are not final.", "hypothesis"), { planned: true }), b("Import", S("In development: importing an existing spreadsheet inventory — planned, no date yet.", "hypothesis"), { planned: true })),
+    sec("Feedback", b("How to give feedback", S("Tell your customer success contact which planned item matters most to you.", "suggestion"))),
+  ]),
+  onboarding_guide: base("onboarding_guide", "[SYNTHETIC] Onboarding guide: your first 30 days with the AI register", "New admins", S("A step-by-step walkthrough to the first quick win.", "suggestion"), [
+    sec("Step 1 — Register your AI systems", b("What you do", REGISTER)),
+    sec("Step 2 — Assign owners", b("What you do", OWNER)),
+    sec("Step 3 — Create the documentation pack", b("Quick win", DOCPACK)),
+    sec("Help", b("Where to get help", S("Your customer success contact walks you through the first register in a 30-minute session.", "suggestion"))),
+  ]),
+  messaging_update: base("messaging_update", "[SYNTHETIC] Messaging update: from tool to register", "Sales, customer success, marketing, partners", S("Align all teams on the updated core message.", "suggestion"), [
+    sec("What changes", b("Core message", S("We lead with the register: one place for every AI system and its owner.", "suggestion", { claimIds: ["clm_register", "clm_risk_owner"] }))),
+    sec("Stop saying", b("Avoid", S("Stop saying that the module makes a customer compliant.", "suggestion", { regulatory: true }))),
+    sec("Per team", b("Sales", S("Open discovery calls with the question who owns each AI system.", "suggestion")), b("Customer success", S("Show existing customers the documentation pack.", "suggestion", { claimIds: ["clm_doc_pack"] }))),
+  ]),
 };
 
 export function simulatedEnablementAsset(type: EnablementType): unknown {
   return FIXTURES[type];
+}
+
+/**
+ * M13d simulated adaptation: reads the approved source and the target language
+ * from the prompt and returns the SAME statements (same claims, same evidence)
+ * restructured as the requested deliverable, marked "[DE]"/"[EN]" instead of a
+ * real translation. Deterministic and offline; gate G18 passes by construction.
+ */
+export function simulatedAdaptation(type: EnablementType, promptUser: string): unknown | null {
+  const m = promptUser.match(/<adaptation_source[^>]*>\n([\s\S]*?)\n<\/adaptation_source>/);
+  if (!m) return null;
+  const source = JSON.parse(m[1]!) as ReturnType<typeof base>;
+  const lang = (promptUser.match(/target_language: (de|en)/)?.[1] ?? source.language) as "de" | "en";
+  const tag = `[${lang.toUpperCase()}] `;
+  return {
+    ...source,
+    deliverableType: type,
+    language: lang,
+    title: `${tag}${source.title}`.slice(0, 160),
+    sections: source.sections.map((sec) => ({
+      heading: `${tag}${sec.heading}`.slice(0, 160),
+      blocks: sec.blocks.map((blk) => ({ ...blk, statement: { ...blk.statement, text: `${tag}${blk.statement.text}` } })),
+    })),
+    openQuestions: [...source.openQuestions, "Native speaker review of the adapted wording"].slice(0, 15),
+    approvalChecklist: [...source.approvalChecklist, "No claim added compared with the approved source"].slice(0, 20),
+  };
 }
 
 /** One-pager v2 for the demo: the "40 %" becomes a marked, illustrative assumption instead of a fact. */

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { StartRunButton } from "@/components/campaign/generate-button";
 import { Label } from "@/components/ui/label";
-import { ENABLEMENT_CATALOG, PRODUCT_ASSET_TYPES, SALES_TOOLKIT_TYPES, type EnablementType } from "@/domain/schemas/enablement";
+import { ENABLEMENT_CATALOG, ONGOING_COMMS_TYPES, PRODUCT_ASSET_TYPES, SALES_TOOLKIT_TYPES, type EnablementType } from "@/domain/schemas/enablement";
 
 /**
  * M13a + M13b: starts the campaign_asset run for one deliverable type. Like the
@@ -31,6 +31,13 @@ export function AssetStart({ campaignId, strategyApproved }: { campaignId: strin
           </optgroup>
           <optgroup label="Sales toolkit & training">
             {SALES_TOOLKIT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {ENABLEMENT_CATALOG[t].label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Ongoing product communication">
+            {ONGOING_COMMS_TYPES.map((t) => (
               <option key={t} value={t}>
                 {ENABLEMENT_CATALOG[t].label}
               </option>

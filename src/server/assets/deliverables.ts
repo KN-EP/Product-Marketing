@@ -25,6 +25,8 @@ export const RESEARCH_DELIVERABLE_TYPES: readonly AssetType[] = ["win_loss_synth
 export const LAUNCH_DELIVERABLE_TYPES: readonly AssetType[] = ["launch_plan"];
 /** M16: regulatory change brief (regulatory_impact run). */
 export const RADAR_DELIVERABLE_TYPES: readonly AssetType[] = ["regulatory_change_brief"];
+/** M14b: market & competitive insight brief (market_insight run). */
+export const MARKET_DELIVERABLE_TYPES: readonly AssetType[] = ["market_insight_brief"];
 export const DELIVERABLE_ASSET_TYPES: readonly AssetType[] = [
   ...PMM_DELIVERABLE_TYPES,
   ...CAMPAIGN_DELIVERABLE_TYPES,
@@ -34,6 +36,7 @@ export const DELIVERABLE_ASSET_TYPES: readonly AssetType[] = [
   ...RESEARCH_DELIVERABLE_TYPES,
   ...LAUNCH_DELIVERABLE_TYPES,
   ...RADAR_DELIVERABLE_TYPES,
+  ...MARKET_DELIVERABLE_TYPES,
 ];
 
 export const INPUT_BRIEF_LABEL = "Input brief (internal — not for external use)";

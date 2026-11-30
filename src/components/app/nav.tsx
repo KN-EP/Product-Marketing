@@ -16,6 +16,7 @@ const GROUPS: { label: string; links: { href: string; label: string }[] }[] = [
       { href: "/personas", label: "Personas" },
       { href: "/competitors", label: "Competitors" },
       { href: "/radar", label: "Regulatory radar" },
+      { href: "/market", label: "Market & competition" },
     ],
   },
   {
@@ -29,6 +30,7 @@ const GROUPS: { label: string; links: { href: string; label: string }[] }[] = [
       { href: "/workflows", label: "Workflows" },
       { href: "/assets", label: "Assets" },
       { href: "/approvals", label: "Approvals" },
+      { href: "/impact", label: "PMM impact" },
     ],
   },
   { label: "Admin", links: [{ href: "/settings", label: "Settings" }] },

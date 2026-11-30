@@ -85,9 +85,16 @@ export default async function DemoPage() {
     { n: "38", title: "Resolve the alert", what: "As reviewer, “Resolve alert” is refused while the claim is still stale. Retire it (claims page: move it to draft) or re-verify a corrected claim, then resolve with a note. The launch readiness turns back.", href: "/radar", linkText: "Resolve", done: p.regulatoryResolved > 0 },
   ];
 
+  const roleSteps: Step[] = [
+    { n: "39", title: "Ongoing product communication", what: "On the campaign page (approved strategy brief), “Generate deliverable” → “Roadmap update” or “Product newsletter”. Planned items are flagged and worded as planned; gate G19 blocks a planned item stated as fact and warns when a future release is announced without the flag.", href: "/campaigns", linkText: "Campaigns", done: p.ongoingComms > 0 },
+    { n: "40", title: "Repurpose and localise", what: "Approve a deliverable (e.g. the solution brief), open it and use “Repurpose or localise”: target format and language. The adaptation may only use the claims of the approved source — gate G18 blocks any new claim or comparison; the provenance is written by the server and kept through edits.", href: "/assets", linkText: "Assets", done: p.adaptations > 0 },
+    { n: "41", title: "Market & competition loop", what: "Open “Market & competition”: two synthetic signals are confirmed. Record a third (its excerpt becomes a source), see which assets it touches, then “Generate insight brief”: every insight quotes its signal, every recommendation names the signals and only the computed affected assets (gate G20). Watched competitor pages propose signals that a person confirms.", href: "/market", linkText: "Market & competition", done: p.insightBriefs > 0 },
+    { n: "42", title: "PMM impact", what: "Open “PMM impact”: deliverables approved, median time to approval, first-pass rate, correction loops, versions blocked by the gates, win rate, launch decisions and KPI status — all computed from the records, with a CSV export. No attribution model.", href: "/impact", linkText: "PMM impact", done: p.signalsRecorded > 0 && p.assetsApproved > 0 },
+  ];
+
   return (
     <>
-      <PageHeader title="Guided demo" description="P0 demonstration flow (steps 1–15, ~15 minutes), strategy first and the campaign package (steps 16–21, ~12 minutes), the KPI analysis (steps 22–24, ~5 minutes), release communication (steps 25–26, ~3 minutes), assets & sales toolkit (steps 27–29, ~5 minutes) win/loss & research (steps 30–32, ~5 minutes) the staged launch (steps 33–35, ~5 minutes) and the regulatory radar (steps 36–38, ~5 minutes). Every step opens the real page." />
+      <PageHeader title="Guided demo" description="P0 demonstration flow (steps 1–15, ~15 minutes), strategy first and the campaign package (steps 16–21, ~12 minutes), the KPI analysis (steps 22–24, ~5 minutes), release communication (steps 25–26, ~3 minutes), assets & sales toolkit (steps 27–29, ~5 minutes) win/loss & research (steps 30–32, ~5 minutes) the staged launch (steps 33–35, ~5 minutes) the regulatory radar (steps 36–38, ~5 minutes) and the rest of the role — ongoing communication, adaptation, the market loop and PMM impact (steps 39–42, ~8 minutes). Every step opens the real page." />
       <Alert>
         <AlertTitle>Say this up front</AlertTitle>
         <AlertDescription>
@@ -110,6 +117,7 @@ export default async function DemoPage() {
       <StepList title="Win/loss & research (M14)" steps={researchSteps} />
       <StepList title="Launch (M15)" steps={launchSteps} />
       <StepList title="Regulatory radar (M16)" steps={radarSteps} />
+      <StepList title="Rest of the role: communication, adaptation, market loop, impact (M13c, M13d, M14b, M13f)" steps={roleSteps} />
       <Section title="Isolation check (optional)">
         <p className="text-sm text-muted-foreground">
           Sign in as a user of the second demo tenant and open an asset, run or campaign URL of the first demo tenant: it returns 404, exactly like an id that does not exist.

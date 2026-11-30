@@ -21,6 +21,7 @@
     "db:seed": "prisma db seed",
     "check": "npm run db:generate && npm run typecheck && npm run test && npm run db:validate",
     "demo:reset": "tsx scripts/demo-reset.ts",
+    "watch:check": "tsx scripts/check-watches.ts",
     "test:e2e": "node scripts/run-e2e.mjs"
   },
   "dependencies": {

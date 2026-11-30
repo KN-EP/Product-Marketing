@@ -8,6 +8,7 @@ import { ENABLEMENT_TYPES, EnablementAssetV1, type EnablementType } from "./enab
 import { WinLossSynthesisV1 } from "./research";
 import { LaunchPlanV1 } from "./launch";
 import { RegulatoryChangeBriefV1 } from "./regulatory";
+import { MarketInsightBriefV1 } from "./market";
 
 // ── Agent A: Product & Market Intelligence ──
 export const ProductIntelligenceBriefV1 = z.object({
@@ -93,6 +94,8 @@ export const ASSET_SCHEMAS = {
   launch_plan: LaunchPlanV1,
   // M16 regulatory radar (src/domain/schemas/regulatory.ts)
   regulatory_change_brief: RegulatoryChangeBriefV1,
+  // M14b market & competitive loop (src/domain/schemas/market.ts) — stored form incl. the server-written signals and impact
+  market_insight_brief: MarketInsightBriefV1,
 } as const;
 
 export type AssetType = keyof typeof ASSET_SCHEMAS;

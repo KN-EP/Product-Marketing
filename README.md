@@ -53,6 +53,8 @@ This repository is being built milestone by milestone (see `IMPLEMENTATION_PLAN.
 | M17 | Industrial gates (from a machine-builder trial): German comparatives and superlatives, "immer/nie", regulatory vocabulary (PFAS, PPWR, MDR, FDA/GMP, CE, food contact); a comparison naming a competitor needs evidence about that competitor (G7b); product conformity needs an approved compliance claim, not only the law text (G7c); numbers quoted from a claim keep "up to" and the claim's conditions (G17, `Claim.conditions`) | 🔍 in review (`feature/m17-industry-gates`) |
 | M18 | Installed base (machine builders): CSV import of installed units, triggers and target list computed in code, field-service findings handed over to sales with a 5-day deadline, closing reasons from the win/loss taxonomy, industry profile per tenant (software / machine builder reason codes), cost-per-part calculator (as is vs. retrofit vs. new machine) with the basis of every input | 🔍 in review (`feature/m18-installed-base`) |
 
+| M19 | Rest of the product marketing role: ongoing product communication (newsletter, roadmap update, onboarding guide, messaging update; gate G19 planned items), repurposing and localisation of approved deliverables (server-written provenance, gate G18), market & competitive loop (signals with stored excerpts, computed impact, insight brief with gate G20) with an allow-listed competitor-page watcher (`npm run watch:check`, proposals need a person), PMM impact report (`/impact`, CSV) | 🔨 built (`feature/m19-role-coverage`) |
+
 ## Requirements
 
 - Node.js ≥ 22
@@ -140,6 +142,7 @@ npm run build             # prisma generate + next build
 npm run test:integration  # migrates TEST_DATABASE_URL, runs tests/integration in simulated mode
 npm run test:e2e          # builds, starts next against TEST_DATABASE_URL (simulated), runs Playwright
 npm run demo:reset        # demo tenants only: delete runs/assets/versions/approvals/campaigns + their audit events, re-seed
+npm run watch:check       # M16b: check watched competitor pages (schedule daily); changes become PROPOSED signals
 ```
 
 `test:integration` exits with code 2 and prints `NOT EXECUTED` if `TEST_DATABASE_URL` is

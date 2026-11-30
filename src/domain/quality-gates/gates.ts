@@ -6,6 +6,8 @@ import type { EnablementAsset } from "../schemas/enablement";
 import { runEnablementGates } from "./enablement-gates";
 import { runResearchGates } from "./research-gates";
 import { runLaunchGates } from "./launch-gates";
+import { runMarketGates } from "./market-gates";
+import type { MarketInsightBrief } from "../schemas/market";
 import type { LaunchPlan } from "../schemas/launch";
 import type { WinLossSynthesis } from "../schemas/research";
 
@@ -40,7 +42,13 @@ export type GateId =
   // M15: launch plan (launch-gates.ts)
   | "G16_launch_readiness"
   // M17: a number quoted from a claim keeps its limit ("up to") and its conditions
-  | "G17_claim_conditions";
+  | "G17_claim_conditions"
+  // M13d: an adapted deliverable adds no claims or competitor evidence and is in the requested language
+  | "G18_adaptation_scope"
+  // M13c: planned items (roadmap, preview) are never facts and say they are planned
+  | "G19_planned_marked"
+  // M14b: every market insight and recommendation rests on recorded, confirmed signals
+  | "G20_signal_basis";
 
 export interface Finding {
   gate: GateId;
@@ -351,6 +359,9 @@ export function runQualityGates(
 
   // ── G16: M15 launch plan (phases vs. computed readiness) ──
   if (assetType === "launch_plan") runLaunchGates(parsed.data as LaunchPlan, add);
+
+  // ── G20: M14b market insight brief (every insight and recommendation rests on confirmed signals) ──
+  if (assetType === "market_insight_brief") runMarketGates(parsed.data as MarketInsightBrief, add);
 
   return finalize(assetType, findings, statements.map((x) => x.s.kind), now);
 }

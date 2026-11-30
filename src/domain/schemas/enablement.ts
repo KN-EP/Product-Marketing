@@ -4,7 +4,7 @@ import { EvidenceRef, Statement } from "./common";
 /**
  * M13a + M13b: product and conversion assets and the sales toolkit.
  *
- * One schema for 17 deliverable types: every deliverable is a titled document
+ * One schema for 21 deliverable types (M13c adds ongoing product communication): every deliverable is a titled document
  * of sections and blocks, and every block carries a Statement, so the existing
  * quality gates (claims, excerpts, unsupported, absolute, regulatory and
  * comparative assertions) apply unchanged. What differs per type is the
@@ -39,7 +39,10 @@ export const SALES_TOOLKIT_TYPES = [
   "sales_training",
 ] as const;
 
-export const ENABLEMENT_TYPES = [...PRODUCT_ASSET_TYPES, ...SALES_TOOLKIT_TYPES] as const;
+/** M13c — ongoing product communication (newsletter, roadmap update, onboarding, internal messaging update). */
+export const ONGOING_COMMS_TYPES = ["product_newsletter", "roadmap_update", "onboarding_guide", "messaging_update"] as const;
+
+export const ENABLEMENT_TYPES = [...PRODUCT_ASSET_TYPES, ...SALES_TOOLKIT_TYPES, ...ONGOING_COMMS_TYPES] as const;
 export const EnablementType = z.enum(ENABLEMENT_TYPES);
 export type EnablementType = z.infer<typeof EnablementType>;
 
@@ -73,7 +76,29 @@ const Block = z.object({
   assumptionIds: z.array(Label(40)).max(10).default([]),
   /** ad_copy only: which ad field this block is (gate G13). */
   adField: AdField.optional(),
+  /**
+   * M13c: the block describes something not yet released (roadmap, preview).
+   * Planned items are never facts and must say they are planned (gate G18).
+   */
+  planned: z.boolean().default(false),
 });
+
+/**
+ * M13d: provenance of an adapted (repurposed or localised) deliverable. Written
+ * by the SERVER from the approved source version — never by the model — so
+ * gate G17 can check that the adaptation introduces no new claims or
+ * competitor evidence and is in the requested language.
+ */
+export const AdaptedFrom = z.object({
+  sourceAssetId: z.string().min(1),
+  sourceVersionId: z.string().min(1),
+  sourceType: EnablementType,
+  sourceLanguage: z.enum(["de", "en"]),
+  targetLanguage: z.enum(["de", "en"]),
+  claimIds: z.array(z.string().min(1)).max(200),
+  competitorEvidenceIds: z.array(z.string().min(1)).max(200),
+});
+export type AdaptedFrom = z.infer<typeof AdaptedFrom>;
 
 export const EnablementAssetV1 = z.object({
   schemaVersion: z.literal("enablement_asset.v1"),
@@ -81,7 +106,7 @@ export const EnablementAssetV1 = z.object({
   deliverableType: EnablementType,
   title: Label(160),
   audience: Label(240),
-  /** Prepared for M13d (localisation); the demo and the prompt default to German. */
+  /** M13d: language of the deliverable; the prompt defaults to German unless the run requests otherwise. */
   language: z.enum(["de", "en"]).default("de"),
   purpose: Statement,
   sections: z
@@ -97,12 +122,23 @@ export const EnablementAssetV1 = z.object({
   customerReference: z.object({ customerName: Label(120), approvalEvidence: EvidenceRef.optional() }).optional(),
   openQuestions: z.array(z.string().min(1)).max(15),
   approvalChecklist: z.array(z.string().min(1)).min(1).max(20),
+  /** M13d: set by the server for adapted deliverables (gate G17). */
+  adaptedFrom: AdaptedFrom.optional(),
 });
 export type EnablementAsset = z.infer<typeof EnablementAssetV1>;
 
+/** M13d: the claim and competitor evidence ids a deliverable uses (the scope of an adaptation, gate G18). */
+export function enablementReferences(a: EnablementAsset): { claimIds: string[]; competitorEvidenceIds: string[] } {
+  const statements = [a.purpose, ...a.sections.flatMap((s) => s.blocks.map((b) => b.statement))];
+  return {
+    claimIds: [...new Set(statements.flatMap((s) => s.claimIds))].sort(),
+    competitorEvidenceIds: [...new Set(statements.flatMap((s) => s.competitorEvidenceIds))].sort(),
+  };
+}
+
 export interface EnablementSpec {
   label: string;
-  group: "assets" | "sales_toolkit";
+  group: "assets" | "sales_toolkit" | "ongoing_comms";
   /** Structure the agent is asked for (prompt). */
   structure: string;
   /** Numbers need an approved claim or a marked assumption (gate G11). */
@@ -210,6 +246,30 @@ export const ENABLEMENT_CATALOG: Record<EnablementType, EnablementSpec> = {
     label: "Product training for sales",
     group: "sales_toolkit",
     structure: "Learning goals, modules with key messages, demo exercise, objection practice, five knowledge check questions with the correct answer.",
+    numbersNeedBasis: false,
+  },
+  product_newsletter: {
+    label: "Product newsletter",
+    group: "ongoing_comms",
+    structure: "Subject line and preheader, what is new (released items only, approved claims), why it matters per use case, what is coming next (each such block planned: true, worded as planned), tip of the month, call to action.",
+    numbersNeedBasis: true,
+  },
+  roadmap_update: {
+    label: "Roadmap update",
+    group: "ongoing_comms",
+    structure: "Released since the last update (approved claims), in progress and planned (every such block planned: true and worded as planned, never as fact, no dates unless the brief gives them), what we deliberately do not do, how customers can give feedback.",
+    numbersNeedBasis: true,
+  },
+  onboarding_guide: {
+    label: "Onboarding guide & walkthrough",
+    group: "ongoing_comms",
+    structure: "Goal of the first 30 days, step-by-step walkthrough (step, what the user does, what they see, which capability — approved claims only), first quick win, where to get help, checklist.",
+    numbersNeedBasis: true,
+  },
+  messaging_update: {
+    label: "Messaging update for all teams",
+    group: "ongoing_comms",
+    structure: "What changes in our messaging and why, the new core message, what to say from now on and what to stop saying, per team (sales, customer success, marketing, partners) the one thing to do, effective date if given, where the approved assets are.",
     numbersNeedBasis: false,
   },
 };

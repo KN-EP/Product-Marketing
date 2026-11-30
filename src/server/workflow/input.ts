@@ -13,6 +13,7 @@ import {
   AGENT_RESEARCH_PROMPT,
   AGENT_LAUNCH_PROMPT,
   AGENT_REGULATORY_CHANGE_PROMPT,
+  AGENT_MARKET_PROMPT,
   AGENT_STRATEGY_PROMPT,
   AGENT_USE_CASE_PROMPT,
 } from "../prompts";
@@ -37,6 +38,8 @@ export const WIN_LOSS_SYNTHESIS = "win_loss_synthesis";
 export const LAUNCH_PLANNING = "launch_planning";
 /** M16: regulatory change brief for one recorded change (regulatory radar). */
 export const REGULATORY_IMPACT = "regulatory_impact";
+/** M14b: market & competitive insight brief from the confirmed market signals (all, or one competitor). */
+export const MARKET_INSIGHT = "market_insight";
 export type RunKind =
   | typeof PMM_THREE_ASSET
   | typeof CAMPAIGN_GTM
@@ -47,7 +50,8 @@ export type RunKind =
   | typeof CAMPAIGN_ASSET
   | typeof WIN_LOSS_SYNTHESIS
   | typeof LAUNCH_PLANNING
-  | typeof REGULATORY_IMPACT;
+  | typeof REGULATORY_IMPACT
+  | typeof MARKET_INSIGHT;
 
 const Id = z.string().trim().min(1).max(64);
 /** Optional: a new nonce deliberately starts a new run with the same inputs. */
@@ -107,11 +111,17 @@ export const StartReleaseInput = z.strictObject({
   requestNonce: Nonce,
 });
 
-/** M13: start input of the campaign_asset run: the campaign and the requested deliverable type. */
+/**
+ * M13: start input of the campaign_asset run: the campaign and the requested deliverable type.
+ * M13d: optionally an APPROVED deliverable of the same campaign to adapt (repurpose into another
+ * type and/or localise), and the target language.
+ */
 export const StartCampaignAssetInput = z.strictObject({
   kind: z.literal(CAMPAIGN_ASSET),
   campaignId: Id,
   deliverableType: EnablementType,
+  language: z.enum(["de", "en"]).optional(),
+  sourceAssetId: Id.optional(),
   requestNonce: Nonce,
 });
 
@@ -136,6 +146,15 @@ export const StartRegulatoryImpactInput = z.strictObject({
   requestNonce: Nonce,
 });
 
+/** M14b: start input of the market_insight run (needs at least one confirmed signal in the period). */
+export const StartMarketInsightInput = z.strictObject({
+  kind: z.literal(MARKET_INSIGHT),
+  competitorId: Id.optional(),
+  /** Signals observed in the last N days (default 90). */
+  periodDays: z.number().int().min(7).max(365).optional(),
+  requestNonce: Nonce,
+});
+
 export const StartWorkflowInput = z.union([
   StartPmmInput,
   StartCampaignInput,
@@ -147,6 +166,7 @@ export const StartWorkflowInput = z.union([
   StartWinLossInput,
   StartLaunchInput,
   StartRegulatoryImpactInput,
+  StartMarketInsightInput,
 ]);
 export type StartWorkflowInput = z.infer<typeof StartWorkflowInput>;
 
@@ -158,6 +178,7 @@ export type CampaignAssetRunInputRefs = Omit<z.infer<typeof StartCampaignAssetIn
 export type ReleaseRunInputRefs = Omit<z.infer<typeof StartReleaseInput>, "kind" | "requestNonce">;
 export type RegulatoryImpactRunInputRefs = Omit<z.infer<typeof StartRegulatoryImpactInput>, "kind" | "requestNonce">;
 export type LaunchRunInputRefs = Omit<z.infer<typeof StartLaunchInput>, "kind" | "requestNonce">;
+export type MarketInsightRunInputRefs = Omit<z.infer<typeof StartMarketInsightInput>, "kind" | "requestNonce">;
 export type WinLossRunInputRefs = Omit<z.infer<typeof StartWinLossInput>, "kind" | "requestNonce">;
 
 const versions = (...ts: { id: string; version: string }[]) => Object.fromEntries(ts.map((t) => [t.id, t.version]));
@@ -183,3 +204,4 @@ export const ENABLEMENT_PROMPT_VERSIONS: Record<string, string> = versions(AGENT
 export const RESEARCH_PROMPT_VERSIONS: Record<string, string> = versions(AGENT_RESEARCH_PROMPT);
 export const LAUNCH_PROMPT_VERSIONS: Record<string, string> = versions(AGENT_LAUNCH_PROMPT);
 export const REGULATORY_PROMPT_VERSIONS: Record<string, string> = versions(AGENT_REGULATORY_CHANGE_PROMPT);
+export const MARKET_PROMPT_VERSIONS: Record<string, string> = versions(AGENT_MARKET_PROMPT);
