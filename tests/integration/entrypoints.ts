@@ -21,6 +21,12 @@ export const ID_ENTRYPOINTS = [
   "src/app/api/claims/[id]/route.ts", // tenant-isolation.test.ts
   "src/app/api/sources/[id]/route.ts", // tenant-isolation.test.ts
   "src/app/api/workflows/[id]/route.ts", // workflow.test.ts
+  // M20 Claim-Check (MIP-003): no tenant data; a job is reachable by its random id only — claim-check.test.ts
+  "src/app/api/mip003/claim-check/availability/route.ts",
+  "src/app/api/mip003/claim-check/input_schema/route.ts",
+  "src/app/api/mip003/claim-check/provide_input/route.ts",
+  "src/app/api/mip003/claim-check/start_job/route.ts",
+  "src/app/api/mip003/claim-check/status/route.ts",
   "src/app/api/workflows/route.ts", // workflow.test.ts (foreign product/persona/... ids → 404), campaign.test.ts (foreign campaign id → 404)
 ] as const;
 

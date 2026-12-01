@@ -54,6 +54,7 @@ This repository is being built milestone by milestone (see `IMPLEMENTATION_PLAN.
 | M18 | Installed base (machine builders): CSV import of installed units, triggers and target list computed in code, field-service findings handed over to sales with a 5-day deadline, closing reasons from the win/loss taxonomy, industry profile per tenant (software / machine builder reason codes), cost-per-part calculator (as is vs. retrofit vs. new machine) with the basis of every input | 🔍 in review (`feature/m18-installed-base`) |
 
 | M19 | Rest of the product marketing role: ongoing product communication (newsletter, roadmap update, onboarding guide, messaging update; gate G19 planned items), repurposing and localisation of approved deliverables (server-written provenance, gate G18), market & competitive loop (signals with stored excerpts, computed impact, insight brief with gate G20) with an allow-listed competitor-page watcher (`npm run watch:check`, proposals need a person), PMM impact report (`/impact`, CSV) | 🔨 built (`feature/m19-role-coverage`) |
+| M20 | Claim-Check as a paid agent on Masumi / Sokosumi: the five MIP-003 endpoints under `/api/mip003/claim-check/*` (off unless `CLAIM_CHECK_ENABLED=true`), input hash per MIP-004, self-hosted Masumi Payment Service, two stages (rule-based extraction → buyer confirms its statements → the Street's quality gates over a job-only knowledge snapshot → report + corrected copy), refund on failure, buyer content sealed and deleted after the check / retention period (`npm run claim-check:worker`) — see `CLAIM_CHECK.md` | 🔨 built (`feature/m20-claim-check-mip003`), Preprod test open |
 
 ## Requirements
 
@@ -143,6 +144,7 @@ npm run test:integration  # migrates TEST_DATABASE_URL, runs tests/integration i
 npm run test:e2e          # builds, starts next against TEST_DATABASE_URL (simulated), runs Playwright
 npm run demo:reset        # demo tenants only: delete runs/assets/versions/approvals/campaigns + their audit events, re-seed
 npm run watch:check       # M16b: check watched competitor pages (schedule daily); changes become PROPOSED signals
+npm run claim-check:worker # M20: advance Claim-Check jobs (payments, result hashes, refunds, deletion); own process
 ```
 
 `test:integration` exits with code 2 and prints `NOT EXECUTED` if `TEST_DATABASE_URL` is
@@ -189,4 +191,4 @@ scripts/validate-schema.cjs offline Prisma schema validation (WASM)
 
 ## Documentation
 
-`PRODUCT_SPEC.md` · `ARCHITECTURE.md` · `DATA_MODEL.md` · `SECURITY.md` · `DEMO_SCRIPT.md` · `ROADMAP.md` · `IMPLEMENTATION_PLAN.md`
+`PRODUCT_SPEC.md` · `ARCHITECTURE.md` · `DATA_MODEL.md` · `SECURITY.md` · `DEMO_SCRIPT.md` · `ROADMAP.md` · `IMPLEMENTATION_PLAN.md` · `CLAIM_CHECK.md`

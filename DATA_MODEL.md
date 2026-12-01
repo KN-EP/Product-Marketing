@@ -28,6 +28,7 @@ record at database level.
 | RegulatoryChange | Recorded change = alert (M16) | watch, kind (deadline_shift / scope_change / new_guidance / repeal / other), summary, previous/new deadline, previous/new content hash, `impact` (stale claim ids, affected assets with reasons), recorded by, `resolvedAt` / by / note |
 | MarketSignal | Market or competitor signal (M14b) | kind (competitor_release / competitor_messaging / competitor_pricing / customer_feedback / sales_feedback / market_trend / analyst_report), status (proposed / confirmed / dismissed), optional competitor, title, summary, `observedOn`, `sourceId` → the source holding the verbatim excerpt (public page or internal, pseudonymised feedback), optional `watchId`, `impact` (computed on confirmation: affected assets with reasons, approved competitor evidence to re-check), recorded / decided by; composite FKs |
 | CompetitorWatch | Allow-listed competitor page (M16b) | competitor, `url` (https, on the competitor's own website; unique per tenant), label, active, last hash / text / check / change / error |
+| ClaimCheckJob | Claim-Check job of an anonymous Masumi buyer (M20) — **not tenant data**, reachable by its random UUID only | purchaser identifier, `inputHash` (MIP-004), `blockchainIdentifier`, status (awaiting_payment / awaiting_input / running / completed / failed), payment timings, amounts; `payload` / `pending` / `result` AES-GCM sealed and set to null after the check resp. the retention period; `resultHash`, submit / refund timestamps, `version` (compare-and-set) |
 | Release | Planned release or update (M12) | product, name, version, type (major_release / feature_update / maintenance_update / security_update / deprecation), optional `plannedOn` (date), summary, `changes[]`, `audiences[]` (existing_customers, prospects, partners_resellers, internal_sales, internal_support), communication and sales channels; composite FK to Product |
 | Kpi | KPI of a campaign (M11) | from the approved plan (`sourceVersionId`, `position`); human `target`, `baseline`, `unit`, `direction`, `aggregation`; unique per campaign and name; cascades with the campaign |
 | KpiMeasurement | One value per KPI and period start | `@@unique([kpiId, periodStart])` → a re-import replaces; `importId` (composite FK) |
@@ -74,6 +75,7 @@ keys back into schema order (`src/domain/schemas/display-order.ts`).
 `20261109140000_regulatory_radar` (`RegulatoryChangeKind`, `RegulatoryWatch`, `RegulatoryChange`,
 asset type `regulatory_change_brief`), `20261130120000_ongoing_comms` (four `AssetType` values),
 `20261130130000_market_loop` (`MarketSignalKind`, `MarketSignalStatus`, `MarketSignal`,
-`CompetitorWatch`, asset type `market_insight_brief`). The last two were written by hand and applied
+`CompetitorWatch`, asset type `market_insight_brief`), `20261130150000_claim_check`
+(`ClaimCheckJobStatus`, `ClaimCheckJob`). The last three were written by hand and applied
 with psql in the build sandbox: run `prisma migrate dev --create-only` once locally — it must come
 out empty — before `prisma migrate deploy`.

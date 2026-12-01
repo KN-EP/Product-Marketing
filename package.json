@@ -22,7 +22,8 @@
     "check": "npm run db:generate && npm run typecheck && npm run test && npm run db:validate",
     "demo:reset": "tsx scripts/demo-reset.ts",
     "watch:check": "tsx scripts/check-watches.ts",
-    "test:e2e": "node scripts/run-e2e.mjs"
+    "test:e2e": "node scripts/run-e2e.mjs",
+    "claim-check:worker": "tsx scripts/claim-check-worker.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
@@ -35,7 +36,7 @@
     "dotenv": "^18.0.8",
     "iron-session": "^9.0.1",
     "lucide-react": "^1.59.0",
-    "next": "^16.4.2",
+    "next": "^16.4.6",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
