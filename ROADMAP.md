@@ -39,6 +39,13 @@ End-to-end flow per PRODUCT_SPEC, simulated + live mode, review/approval, export
   meeting preparation
 - M15+: HubSpot (read-only), channel audit and editorial calendar (F3), product usage data
 
+## Extension M20 (Agent Street on Masumi / Sokosumi)
+- ✅ M20 Claim-Check as a paid MIP-003 agent (`CLAIM_CHECK.md`): rule-based extraction, buyer
+  confirmation (awaiting_input), the Street's gates over a job-only snapshot, report + corrected copy,
+  refund on failure, content deletion. Open: Preprod test with a real payment service, registry entry
+  with fixed USDM price, Sokosumi listing, optional model-based rewrite (re-gated), more agents under
+  `/api/mip003/<agent>`
+
 ## P1
 - Claim review reminders (`reviewDueAt`)
 - Export to DOCX/PDF; Google Docs/Notion handoff

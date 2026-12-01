@@ -1195,3 +1195,50 @@ model CompetitorWatch {
   @@unique([tenantId, url])
   @@index([tenantId, active])
 }
+
+// ───────────────────────── M20 Claim-Check (Masumi / Sokosumi) ─────────────────────────
+// Not tenant data: a job belongs to an anonymous buyer on the Masumi network and
+// is only reachable by its random job id (src/claim-check/store.ts). Buyer
+// content (payload, pending, result) is stored AES-GCM sealed and set to null
+// after the check / after the retention period; hashes and timings stay.
+
+enum ClaimCheckJobStatus {
+  awaiting_payment
+  awaiting_input
+  running
+  completed
+  failed
+}
+
+model ClaimCheckJob {
+  id                        String              @id @db.Uuid
+  identifierFromPurchaser   String
+  inputHash                 String
+  blockchainIdentifier      String              @unique
+  agentIdentifier           String
+  status                    ClaimCheckJobStatus @default(awaiting_payment)
+  payByTime                 DateTime
+  submitResultTime          DateTime
+  unlockTime                DateTime?
+  externalDisputeUnlockTime DateTime?
+  amounts                   Json
+  sellerVKey                String?
+  payload                   String?
+  pending                   String?
+  result                    String?
+  resultHash                String?
+  resultSubmittedAt         DateTime?
+  refundDue                 Boolean             @default(false)
+  refundRequestedAt         DateTime?
+  message                   String?
+  lastPaymentCheckAt        DateTime?
+  completedAt               DateTime?
+  purgedAt                  DateTime?
+  version                   Int                 @default(0)
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  @@unique([identifierFromPurchaser, inputHash])
+  @@index([status, updatedAt])
+  @@index([completedAt])
+}

@@ -379,3 +379,33 @@ function finalize(assetType: AssetType, findings: Finding[], kinds: string[], no
     evaluatedAt: now.toISOString(),
   };
 }
+
+/**
+ * M20: what the gates would detect in a sentence, before it is labelled. The
+ * Claim-Check service uses it to decide which of a buyer's sentences are
+ * assertions that need the buyer's confirmation. Same patterns as above, so the
+ * service and the gates cannot drift apart.
+ */
+export interface StatementSignals {
+  regulatory: boolean;
+  absolute: boolean;
+  comparative: boolean;
+  superlative: boolean;
+  conformity: boolean;
+}
+
+export function statementSignals(text: string, competitorNames: readonly string[] = []): StatementSignals {
+  const regulatory = REGULATORY_PATTERN.test(text) || REGULATORY_PATTERN_INDUSTRY.test(text);
+  const superlative = SUPERLATIVE.test(text);
+  const t = norm(text);
+  const named = competitorNames.some((n) => norm(n).length >= 3 && asWord(norm(n), "u").test(t));
+  const comparative =
+    COMPARATIVE_PATTERN.test(text) || ((COMPARATIVE_FORM.test(text) || superlative) && (named || COMPETITION_REFERENCE.test(text)));
+  return {
+    regulatory,
+    absolute: ABSOLUTE_PATTERN.test(text) || ABSOLUTE_PATTERN_INDUSTRY.test(text),
+    comparative,
+    superlative,
+    conformity: regulatory && isConformityClaim(text),
+  };
+}
